@@ -164,7 +164,7 @@ fun AscendApp(vm: LauncherViewModel, actions: HostActions) {
                     PAGE_WORKSHOP -> WorkshopPage(vm, onLong = { selected = it })
                     PAGE_APPS -> FoldersPage(vm, onLong = { selected = it }, onFolder = { folder = it }, onNewFolder = { ask = "folder" })
                     PAGE_SYSTEM -> SystemPage(vm, onControl = { showControl = true }, onEditName = { ask = "name" })
-                    else -> SearchPage(vm, query, { query = it }, visible = pager.currentPage == PAGE_SEARCH,
+                    else -> SearchPage(vm, query, { query = it }, visible = pager.currentPage == PAGE_SEARCH, onSettings = { showControl = true },
                         wantFocus = wantSearch, onFocused = { wantSearch = false }, onLong = { selected = it })
                 }
                 }
@@ -471,6 +471,7 @@ private fun SearchPage(
     query: String,
     onQuery: (String) -> Unit,
     visible: Boolean,
+    onSettings: () -> Unit,
     wantFocus: Boolean,
     onFocused: () -> Unit,
     onLong: (AppEntry) -> Unit,
@@ -521,6 +522,10 @@ private fun SearchPage(
         }
         Spacer(Modifier.height(8.dp))
 
+        val q = query.trim().lowercase()
+        if (q.length >= 3 && listOf("settings", "ascend", "theme", "wallpaper", "transition", "launcher").any { it.startsWith(q) || q.startsWith(it) }) {
+            ActionLine("⚙  Open ASCEND settings", color = Sys.Cyan) { onQuery(""); focus.clearFocus(); onSettings() }
+        }
         if (query.isNotBlank()) {
             ActionLine("Search the web for “${query.trim()}”", color = Sys.Cyan) {
                 runCatching {
@@ -560,6 +565,9 @@ private fun Modifier.pageTransition(pager: PagerState, page: Int, style: String)
     val offset = (pager.currentPage - page) + pager.currentPageOffsetFraction
     val o = offset.coerceIn(-1f, 1f)
     val a = o.absoluteValue
+    // A page that is fully off screen keeps its normal place. (In v6, Fade and Zoom moved the
+    // invisible neighbour page on top of the one you were looking at, so it caught your taps.)
+    if (a >= 0.999f) return@graphicsLayer
     when (style) {
         "FADE" -> { alpha = 1f - a; translationX = o * size.width }
         "DEPTH" -> {

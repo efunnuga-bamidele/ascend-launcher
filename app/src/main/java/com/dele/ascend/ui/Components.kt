@@ -139,8 +139,7 @@ fun SystemPanel(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(Sys.heading(title), color = if (pro) Sys.Dim else Sys.Cyan, fontFamily = Sys.Mono,
                 fontSize = 13.sp, letterSpacing = if (pro) 0.3.sp else 2.sp, fontWeight = FontWeight.SemiBold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            Spacer(Modifier.weight(1f))
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (trailing != null) {
                 var m: Modifier = Modifier
                 if (onTrailing != null) m = m.clip(RoundedCornerShape(50)).background(Sys.Cyan.copy(alpha = 0.12f)).clickable { onTrailing() }
