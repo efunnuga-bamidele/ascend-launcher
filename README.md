@@ -4,6 +4,12 @@ A home-screen launcher for the Poco X7 (HyperOS / Android 14+), in a sci‑fi "S
 Once set as the default Home app it takes over the home screen, starts automatically after every
 reboot, and the Home button or gesture always returns to it.
 
+## New in v6
+- **Double-tap to lock fixed** (v5 closed the permission screen instantly). Two ways to allow it: the Accessibility switch (keeps fingerprint unlock) or the screen-lock permission.
+- **Drag and drop the home screen**: hold any widget or an empty spot, then drag cards up or down. The app row is now a card too and sits after the first widgets.
+- App menu: **Add to / Remove from home screen**. Pull down on the home screen to open notifications.
+- **Poco / HyperOS**: match ASCEND's colours to your phone wallpaper (optionally automatically), use the phone wallpaper as background, pick built-in wallpapers where the phone allows it, use your Poco theme icons where the phone allows it, and open the Themes app.
+
 ## New in v5
 - **Arrange apps your way**: hold an app and drag it, on the home row, dock, loadouts and inside folders. Hold and let go for the app menu.
 - **Rename folders**: open a folder and tap ✎ Rename.

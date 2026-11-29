@@ -78,6 +78,10 @@ import com.dele.ascend.Leveling
 import com.dele.ascend.Mode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.runtime.key
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.pager.PagerState
@@ -118,12 +122,14 @@ fun AscendApp(vm: LauncherViewModel, actions: HostActions) {
 
     // Pressing Home always brings you back to the first page with everything closed.
     LaunchedEffect(vm.homeSignal) {
-        query = ""; selected = null; folder = null; pickFor = null; showControl = false; managePlaces = false; ask = ""; renaming = null
+        query = ""; selected = null; folder = null; pickFor = null; showControl = false; managePlaces = false; ask = ""; renaming = null; vm.arranging = false
         if (vm.homeSignal > 0) vm.slide++
         pager.animateScrollToPage(PAGE_HOME)
     }
     // Back never exits the launcher; it returns to the first page.
-    BackHandler(enabled = !vm.showCover && !showControl) { if (pager.currentPage != PAGE_HOME) goTo(PAGE_HOME) }
+    BackHandler(enabled = !vm.showCover && !showControl) {
+        if (vm.arranging) vm.arranging = false else if (pager.currentPage != PAGE_HOME) goTo(PAGE_HOME)
+    }
 
     // Dark status-bar icons on light themes, light icons otherwise.
     val activity = ctx as? Activity
@@ -186,6 +192,7 @@ fun AscendApp(vm: LauncherViewModel, actions: HostActions) {
     }
     pickFor?.let { f -> AppPickerDialog(f, vm) { pickFor = null } }
     selected?.let { AppActionsDialog(it, vm) { selected = null } }
+    if (vm.showLockSetup) LockSetupDialog(vm) { vm.showLockSetup = false }
     renaming?.let { f ->
         InputDialog("Rename folder", listOf("Folder name"), listOf(vm.folderName(f)), onDone = {
             if (!vm.renameFolder(f, it[0])) vm.systemMessage = "That name is empty or already used."
@@ -268,9 +275,19 @@ private fun HomePage(
     val hidden = vm.hidden
 
     val lockOnDoubleTap = vm.doubleTapLock
+    val haptic = LocalHapticFeedback.current
+    val startArranging = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); vm.arranging = true }
+    val pullPx = with(LocalDensity.current) { 110.dp.toPx() }
+    val pull = remember(pullPx) { PullDownForNotifications(pullPx) { ScreenLock.openNotifications(ctx) } }
+    Box(Modifier.fillMaxSize().nestedScroll(pull)) {
     Column(
         Modifier.fillMaxSize()
-            .pointerInput(lockOnDoubleTap) { if (lockOnDoubleTap) detectTapGestures(onDoubleTap = { ScreenLock.lockOrAsk(ctx) }) }
+            .pointerInput(lockOnDoubleTap) {
+                detectTapGestures(
+                    onDoubleTap = if (lockOnDoubleTap) ({ _ -> if (!ScreenLock.lock(ctx)) vm.showLockSetup = true }) else null,
+                    onLongPress = { startArranging() },
+                )
+            }
             .verticalScroll(rememberScrollState()).then(pagePadding),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -281,6 +298,10 @@ private fun HomePage(
             Text(now.format(DateTimeFormatter.ofPattern("EEEE d MMMM")), color = Sys.Dim, fontFamily = Sys.Mono,
                 fontSize = 13.sp, style = labelStyle())
         }
+
+        if (vm.arranging) {
+            ArrangeHome(vm)
+        } else {
 
         if (!vm.isDefaultHome) {
             Banner("Make ASCEND your home screen", "Tap here. It will then start on every reboot.", Sys.Warn, actions.requestHome)
@@ -293,26 +314,28 @@ private fun HomePage(
             }
         }
 
-        val quick = vm.homeApps(mode)
-        if (quick.isNotEmpty()) {
-            AppGrid(quick, onClick = { vm.launch(it) }, onLong = onLong,
-                onMove = { from, to -> vm.move("home_${mode.name}", quick, from, to) })
-        }
-
         vm.widgetOrder(WIDGETS.map { it.first }).filter { it !in hidden }.forEachIndexed { i, id ->
             key(id) {
                 Appear(delayMs = 60 * i) {
-                    when (id) {
-                        "clock" -> ClockWidget(vm, now, onNewAlarm = { onAsk("alarm") })
-                        "weather" -> WeatherWidget(vm, actions)
-                        "alerts" -> AlertsWidget(vm, now)
-                        "navigate" -> NavigateWidget(vm, onWhereTo = { onAsk("whereto") }, onAddPlace = { onAsk("place") }, onManage = onManagePlaces)
-                        "agenda" -> AgendaWidget(vm, actions)
-                        "tasks" -> TasksWidget(vm, onAdd = { onAsk("task") })
-                        "focus" -> FocusWidget(vm)
-                        "news" -> NewsWidget(vm)
-                        "level" -> LevelWidget(vm, onOpen = onSystem)
-                        "monitor" -> MonitorWidget(vm, now)
+                    if (id == "apps") {
+                        val quick = vm.homeApps(mode)
+                        if (quick.isNotEmpty()) {
+                            AppGrid(quick, onClick = { vm.launch(it) }, onLong = onLong,
+                                onMove = { from, to -> vm.move("home_${mode.name}", quick, from, to) })
+                        }
+                    } else Box(Modifier.holdToArrange { startArranging() }) {
+                        when (id) {
+                            "clock" -> ClockWidget(vm, now, onNewAlarm = { onAsk("alarm") })
+                            "weather" -> WeatherWidget(vm, actions)
+                            "alerts" -> AlertsWidget(vm, now)
+                            "navigate" -> NavigateWidget(vm, onWhereTo = { onAsk("whereto") }, onAddPlace = { onAsk("place") }, onManage = onManagePlaces)
+                            "agenda" -> AgendaWidget(vm, actions)
+                            "tasks" -> TasksWidget(vm, onAdd = { onAsk("task") })
+                            "focus" -> FocusWidget(vm)
+                            "news" -> NewsWidget(vm)
+                            "level" -> LevelWidget(vm, onOpen = onSystem)
+                            "monitor" -> MonitorWidget(vm, now)
+                        }
                     }
                 }
             }
@@ -320,8 +343,13 @@ private fun HomePage(
 
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip("Mode: ${mode.name.lowercase()}${if (vm.modeOverride == "AUTO") " (auto)" else ""}", highlight = true) { vm.cycleMode() }
+            Chip("↕ Arrange home") { startArranging() }
             Chip("Themes & settings") { onControl() }
         }
+        Text("Hold a widget to move it · hold an app to drag it · pull down for notifications",
+            color = Sys.Dim, fontSize = 11.sp, style = labelStyle(), modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp))
+        }
+    }
     }
 }
 

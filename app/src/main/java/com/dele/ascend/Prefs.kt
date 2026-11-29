@@ -203,4 +203,18 @@ class Prefs(context: Context) {
     var focusMinutes: Int
         get() = sp.getInt("focusMin", 25)
         set(v) = sp.edit().putInt("focusMin", v).apply()
+
+    /** Apps you removed from the home screen row, and apps you added to it. */
+    var homeHidden: Set<String>
+        get() = lines("homeHidden").toSet()
+        set(v) = putLines("homeHidden", v.toList())
+
+    var homeExtra: List<String>
+        get() = lines("homeExtra")
+        set(v) = putLines("homeExtra", v)
+
+    /** Keep ASCEND's colours matched to the phone's wallpaper. */
+    var followPhone: Boolean
+        get() = sp.getBoolean("followPhone", false)
+        set(v) = sp.edit().putBoolean("followPhone", v).apply()
 }

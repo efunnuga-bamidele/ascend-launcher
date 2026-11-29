@@ -52,6 +52,7 @@ val WIDGETS = listOf(
     "clock" to "Clock & alarms",
     "weather" to "Weather",
     "alerts" to "Heads-up alerts",
+    "apps" to "Home apps (Maps & favourites)",
     "navigate" to "Navigate",
     "agenda" to "Agenda",
     "tasks" to "Today's tasks",

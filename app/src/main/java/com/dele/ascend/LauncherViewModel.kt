@@ -49,6 +49,9 @@ data class Task(val text: String, val done: Boolean)
 data class Place(val name: String, val address: String)
 data class DeviceStats(val battery: Int, val ramUsed: Float, val storageUsed: Float, val storageFreeGb: Int)
 
+/** A wallpaper picture found on the phone, with a small preview. */
+data class PhoneWall(val file: File, val thumb: androidx.compose.ui.graphics.ImageBitmap)
+
 /** level: 0 = good to know, 1 = take care, 2 = act now */
 data class Alert(val level: Int, val icon: String, val text: String)
 
@@ -132,6 +135,23 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     var orderVersion by mutableIntStateOf(0)
         private set
     private var wallBitmaps: List<Bitmap> = emptyList()
+    /** The home screen is in "arrange" mode (drag cards up and down). */
+    var arranging by mutableStateOf(false)
+    /** Show the "how to allow double-tap lock" help. */
+    var showLockSetup by mutableStateOf(false)
+    var followPhone by mutableStateOf(prefs.followPhone)
+        private set
+    var phoneWalls by mutableStateOf<List<PhoneWall>>(emptyList())
+        private set
+    var phoneWallsScanning by mutableStateOf(false)
+        private set
+    /** Goes up every time you come back to ASCEND, so status lines re-check permissions. */
+    var resumeCount by mutableIntStateOf(0)
+        private set
+    private var iconStamp: Long? = null
+    private val coloursListener = WallpaperManager.OnColorsChangedListener { _, which ->
+        if (followPhone && (which and WallpaperManager.FLAG_SYSTEM) != 0) matchPhoneTheme(Sys.theme.light, quiet = true)
+    }
     var isDefaultHome by mutableStateOf(true)
     var systemMessage by mutableStateOf<String?>(null)
     var homeSignal by mutableIntStateOf(0)
@@ -159,6 +179,8 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         refreshApps()
         refreshNextAlarm()
         iconPacks = IconPacks.installed(app)
+        runCatching { WallpaperManager.getInstance(app).addOnColorsChangedListener(coloursListener, android.os.Handler(android.os.Looper.getMainLooper())) }
+        if (followPhone) matchPhoneTheme(prefs.customTheme.endsWith(",1"), quiet = true)
         refreshNews()
         refreshDay()
         refreshWeather()
@@ -177,6 +199,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        runCatching { WallpaperManager.getInstance(getApplication()).removeOnColorsChangedListener(coloursListener) }
         runCatching { getApplication<Application>().unregisterReceiver(packageReceiver) }
         runCatching { getApplication<Application>().unregisterReceiver(screenReceiver) }
     }
@@ -583,13 +606,145 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     }
 
 
+
+    // ── Poco / HyperOS theme ─────────────────────────────────────
+
+    /** Picks a theme yourself (stops following the phone's colours). */
+    fun chooseTheme(id: String) {
+        if (followPhone) { followPhone = false; prefs.followPhone = false }
+        setTheme(id)
+    }
+
+    private fun tune(colour: Int, light: Boolean): Int {
+        val hsv = FloatArray(3)
+        Color.colorToHSV(colour, hsv)
+        if (hsv[1] >= 0.1f) hsv[1] = hsv[1].coerceAtLeast(0.45f)
+        hsv[2] = if (light) hsv[2].coerceIn(0.40f, 0.68f) else hsv[2].coerceIn(0.72f, 0.95f)
+        return Color.HSVToColor(hsv)
+    }
+
+    private fun useColours(main: Int, second: Int, light: Boolean) {
+        prefs.customTheme = "$main,$second,${if (light) 1 else 0}"
+        parseCustomTheme()
+        setTheme("custom")
+    }
+
+    /** Matches ASCEND's colours to the phone's current wallpaper, like Poco Launcher does. */
+    fun matchPhoneTheme(light: Boolean, quiet: Boolean = false) {
+        val (a, b) = HyperTheme.wallpaperColours(getApplication()) ?: run {
+            if (!quiet) systemMessage = "Couldn't read the phone's wallpaper colours."
+            return
+        }
+        useColours(tune(a, light), tune(b, light), light)
+        if (!quiet) systemMessage = "Colours matched to your phone"
+    }
+
+    fun toggleFollowPhone() {
+        followPhone = !followPhone
+        prefs.followPhone = followPhone
+        if (followPhone) matchPhoneTheme(Sys.theme.light)
+    }
+
+    fun onResumed() {
+        resumeCount++
+        if (followPhone) matchPhoneTheme(Sys.theme.light, quiet = true)
+        if (iconPack == HyperTheme.ICONS_ID) {
+            val stamp = HyperTheme.iconFile()?.lastModified()
+            if (stamp != iconStamp) { iconStamp = stamp; refreshApps() }
+        }
+    }
+
+    fun scanPhoneWallpapers() {
+        if (phoneWallsScanning) return
+        phoneWallsScanning = true
+        viewModelScope.launch {
+            phoneWalls = withContext(Dispatchers.IO) {
+                HyperTheme.findWallpapers().mapNotNull { f -> HyperTheme.thumbnail(f)?.let { PhoneWall(f, it.asImageBitmap()) } }
+            }
+            phoneWallsScanning = false
+        }
+    }
+
+    /** Copies phone wallpapers into ASCEND's own wallpaper list. */
+    fun addWallpaperFiles(files: List<File>) {
+        val ctx = getApplication<Application>()
+        viewModelScope.launch {
+            val added = withContext(Dispatchers.IO) {
+                val dir = File(ctx.filesDir, "walls").apply { mkdirs() }
+                files.mapIndexedNotNull { i, f ->
+                    runCatching {
+                        val out = File(dir, "phone_${System.currentTimeMillis()}_$i")
+                        f.inputStream().use { input -> out.outputStream().use { input.copyTo(it) } }
+                        Uri.fromFile(out).toString()
+                    }.getOrNull()
+                }
+            }
+            if (added.isEmpty()) { systemMessage = "Couldn't copy those wallpapers."; return@launch }
+            prefs.wallpaperUris = (added + prefs.wallpaperUris).distinct().take(8)
+            if (wallpaperMode != "PAGES" && wallpaperMode != "SLIDESHOW") pickWallpaperMode("PAGES")
+            loadWallpapers()
+            systemMessage = "Added ${added.size} wallpaper${if (added.size == 1) "" else "s"}"
+        }
+    }
+
+    /** Sets a phone wallpaper file as the real home and/or lock screen wallpaper. */
+    fun setPhoneWallpaperFile(file: File, target: String) {
+        val ctx = getApplication<Application>()
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val flags = when (target) {
+                        "HOME" -> WallpaperManager.FLAG_SYSTEM
+                        "LOCK" -> WallpaperManager.FLAG_LOCK
+                        else -> WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK
+                    }
+                    file.inputStream().use { WallpaperManager.getInstance(ctx).setStream(it, null, true, flags) }
+                    true
+                }.getOrDefault(false)
+            }
+            systemMessage = if (ok) "Wallpaper set on your phone" else "The phone did not accept that wallpaper."
+        }
+    }
+
+    // ── Home screen row ──────────────────────────────────────────
+
+    fun isOnHome(mode: Mode, app: AppEntry): Boolean = homeApps(mode).any { it.key == app.key }
+
+    fun toggleHome(mode: Mode, app: AppEntry) {
+        if (isOnHome(mode, app)) {
+            prefs.homeExtra = prefs.homeExtra - app.key
+            prefs.homeHidden = prefs.homeHidden + app.key
+            systemMessage = "Removed ${app.label} from the home screen"
+        } else {
+            prefs.homeHidden = prefs.homeHidden - app.key
+            prefs.homeExtra = (listOf(app.key) + prefs.homeExtra).distinct()
+            systemMessage = "Added ${app.label} to the home screen"
+        }
+        orderVersion++
+        pinsVersion++
+    }
+
+    fun saveWidgetOrder(list: List<String>) {
+        widgetIds = list
+        prefs.widgetOrder = list
+    }
+
     // ── Settings (v5) ────────────────────────────────────────────
 
     fun pickIconStyle(v: String) { iconStyle = v; prefs.iconStyle = v; refreshApps() }
     fun pickIconShape(v: String) { iconShape = v; prefs.iconShape = v; refreshApps() }
     fun setIconSize(v: Int) { Sys.iconSize = v; prefs.iconSize = v }
     fun setIconGap(v: Int) { Sys.iconGap = v; prefs.iconGap = v }
-    fun pickIconPack(pkg: String) { iconPack = pkg; prefs.iconPack = pkg; refreshApps() }
+    fun pickIconPack(pkg: String) {
+        if (pkg == HyperTheme.ICONS_ID && HyperTheme.iconFile() == null) {
+            systemMessage = "This phone keeps its theme icons private, so ASCEND can't borrow them. Icon styles and Play Store icon packs still work."
+            return
+        }
+        iconPack = pkg; prefs.iconPack = pkg
+        iconStamp = HyperTheme.iconFile()?.lastModified()
+        refreshApps()
+        if (pkg == HyperTheme.ICONS_ID) systemMessage = "Using your Poco theme icons"
+    }
     fun reloadIconPacks() { iconPacks = IconPacks.installed(getApplication()) }
     fun setFont(v: String) { Sys.font = v; prefs.font = v }
     fun pickTransition(v: String) { transition = v; prefs.transition = v }
@@ -667,9 +822,8 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         }
         val main = top.getOrNull(0) ?: 0xFF6EA8FE.toInt()
         val second = top.getOrNull(1) ?: IconStyler.mix(main, if (light) Color.BLACK else Color.WHITE, 0.35f)
-        prefs.customTheme = "$main,$second,${if (light) 1 else 0}"
-        parseCustomTheme()
-        setTheme("custom")
+        followPhone = false; prefs.followPhone = false
+        useColours(main, second, light)
         systemMessage = "Theme made from your wallpaper"
     }
 
@@ -733,8 +887,12 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
 
     /** First-screen apps: Maps first, then the best of your loadout, in your own order. */
     fun homeApps(mode: Mode): List<AppEntry> {
+        @Suppress("UNUSED_VARIABLE") val v = orderVersion
         val maps = apps.firstOrNull { it.packageName == MAPS_PACKAGE }
-        val base = (listOfNotNull(maps) + loadout(mode).filter { it.packageName != MAPS_PACKAGE }).take(8)
+        val extra = prefs.homeExtra.mapNotNull { k -> apps.firstOrNull { it.key == k } }
+        val hiddenApps = prefs.homeHidden
+        val base = (listOfNotNull(maps) + extra + loadout(mode))
+            .distinctBy { it.key }.filter { it.key !in hiddenApps }.take(8)
         return ordered("home_${mode.name}", base)
     }
 
@@ -766,8 +924,9 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     // ── Widgets order ────────────────────────────────────────────
 
     fun widgetOrder(all: List<String>): List<String> {
-        val saved = widgetIds.filter { it in all }
-        return saved + all.filter { it !in saved }
+        val out = widgetIds.filter { it in all }.toMutableList()
+        all.forEachIndexed { i, id -> if (id !in out) out.add(i.coerceAtMost(out.size), id) }
+        return out
     }
 
     fun moveWidget(all: List<String>, id: String, delta: Int) {

@@ -47,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dele.ascend.BuildConfig
+import com.dele.ascend.HyperTheme
 import com.dele.ascend.IconStyler
 import com.dele.ascend.LauncherViewModel
 import com.dele.ascend.ScreenLock
@@ -91,7 +92,7 @@ fun SettingsScreen(vm: LauncherViewModel, actions: HostActions, onEditName: () -
                         2 -> WallpaperTab(vm, actions)
                         3 -> WidgetsTab(vm)
                         4 -> LockTab(vm, onClose)
-                        5 -> HomeTab(vm, actions, onEditName)
+                        5 -> HomeTab(vm, actions, onEditName, onClose)
                         else -> AboutTab(vm)
                     }
                     Spacer(Modifier.height(24.dp))
@@ -142,6 +143,16 @@ private fun Stepper(label: String, value: Float, range: ClosedFloatingPointRange
 
 @Composable
 private fun ColumnScope.LookTab(vm: LauncherViewModel) {
+    val ctx = LocalContext.current
+    SystemPanel("Match my phone") {
+        Text("Use the colours of the wallpaper you set in HyperOS / Poco, like Poco Launcher does.", color = Sys.Dim, fontSize = 13.sp)
+        Toggle("Follow my phone's colours", "Changes by itself when you change wallpaper", vm.followPhone) { vm.toggleFollowPhone() }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip("🌙 Match now · dark", highlight = true) { vm.matchPhoneTheme(light = false) }
+            Chip("☀ Match now · light") { vm.matchPhoneTheme(light = true) }
+            if (HyperTheme.isXiaomi(ctx)) Chip("🎨 Themes app") { if (!HyperTheme.openThemesApp(ctx)) vm.systemMessage = "Couldn't open the Themes app." }
+        }
+    }
     SystemPanel("Font style") {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FONTS.forEach { (id, name) ->
@@ -163,7 +174,7 @@ private fun ColumnScope.LookTab(vm: LauncherViewModel) {
     }
     Themes.custom?.let { mine ->
         SectionTitle("My wallpaper theme")
-        ThemeCard(mine, mine.id == Sys.theme.id, onClick = { vm.setTheme(mine.id) })
+        ThemeCard(mine, mine.id == Sys.theme.id, onClick = { vm.chooseTheme(mine.id) })
     }
     Themes.groups.forEach { group ->
         val list = Themes.all.filter { it.group == group }
@@ -171,7 +182,7 @@ private fun ColumnScope.LookTab(vm: LauncherViewModel) {
         SectionTitle(group, trailing = "${list.size}")
         list.chunked(2).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                row.forEach { t -> ThemeCard(t, t.id == Sys.theme.id, onClick = { vm.setTheme(t.id) }, modifier = Modifier.weight(1f)) }
+                row.forEach { t -> ThemeCard(t, t.id == Sys.theme.id, onClick = { vm.chooseTheme(t.id) }, modifier = Modifier.weight(1f)) }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
@@ -200,7 +211,12 @@ private fun ColumnScope.IconsTab(vm: LauncherViewModel) {
     SystemPanel("Icon packs", trailing = "${vm.iconPacks.size} installed") {
         Text("Icon packs from the Play Store replace your app icons with a whole designed set.", color = Sys.Dim, fontSize = 13.sp)
         Spacer(Modifier.height(8.dp))
-        Choices(listOf("" to "ASCEND designs") + vm.iconPacks.map { it.pkg to it.label }, vm.iconPack) { vm.pickIconPack(it) }
+        val hyper = if (HyperTheme.isXiaomi(ctx)) listOf(HyperTheme.ICONS_ID to "Poco theme icons") else emptyList()
+        Choices(listOf("" to "ASCEND designs") + hyper + vm.iconPacks.map { it.pkg to it.label }, vm.iconPack) { vm.pickIconPack(it) }
+        if (hyper.isNotEmpty()) {
+            Text("“Poco theme icons” borrows the icons of the theme you applied in the Themes app, if your phone allows it.",
+                color = Sys.Dim, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+        }
         Spacer(Modifier.height(8.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("Free packs" to "icon pack free", "Anime" to "anime icon pack", "Sci-fi" to "neon icon pack",
@@ -216,6 +232,19 @@ private fun ColumnScope.IconsTab(vm: LauncherViewModel) {
 @Composable
 private fun ColumnScope.WallpaperTab(vm: LauncherViewModel, actions: HostActions) {
     val ctx = LocalContext.current
+    var showPhoneWalls by remember { mutableStateOf(false) }
+    if (showPhoneWalls) PhoneWallpapersDialog(vm) { showPhoneWalls = false }
+    SystemPanel("From your Poco / HyperOS") {
+        Text("Use the wallpapers and themes you already have on the phone.", color = Sys.Dim, fontSize = 13.sp)
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip("Show phone wallpaper", highlight = vm.wallpaperMode == "SYSTEM") { vm.pickWallpaperMode("SYSTEM"); vm.matchPhoneTheme(Sys.theme.light, quiet = true) }
+            Chip("📂 Built-in wallpapers") { showPhoneWalls = true }
+            Chip("🎨 Themes app") { if (!HyperTheme.openThemesApp(ctx)) actions.systemWallpaper() }
+        }
+        Text("Tip: pick a theme or wallpaper in the Themes app, come back, and ASCEND shows it and matches its colours.",
+            color = Sys.Dim, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+    }
     SystemPanel("Launcher background") {
         Choices(listOf("THEME" to "Theme art", "PAGES" to "My images (per page)", "SLIDESHOW" to "Slideshow",
             "SYSTEM" to "Phone wallpaper", "HIDDEN" to "Plain colour"), vm.wallpaperMode) { vm.pickWallpaperMode(it) }
@@ -307,7 +336,6 @@ private fun ColumnScope.WidgetsTab(vm: LauncherViewModel) {
 @Composable
 private fun ColumnScope.LockTab(vm: LauncherViewModel, onClose: () -> Unit) {
     val ctx = LocalContext.current
-    val allowed = remember(vm.doubleTapLock) { ScreenLock.allowed(ctx) }
     SystemPanel("Cover screen") {
         Text("A lock-screen style page shown when you wake the phone, before your home screen.", color = Sys.Dim, fontSize = 13.sp)
         Spacer(Modifier.height(8.dp))
@@ -316,14 +344,25 @@ private fun ColumnScope.LockTab(vm: LauncherViewModel, onClose: () -> Unit) {
         ActionLine("Preview cover screen  ›") { vm.showCover = true; onClose() }
     }
     SystemPanel("Screen lock") {
+        @Suppress("UNUSED_VARIABLE") val tick = vm.resumeCount
+        val access = ScreenLock.accessOn(ctx)
+        val admin = ScreenLock.adminOn(ctx)
         Toggle("Double-tap to lock", "Double-tap an empty part of the home screen", vm.doubleTapLock) {
             vm.toggleDoubleTapLock()
-            if (!ScreenLock.allowed(ctx)) ScreenLock.lockOrAsk(ctx)
+            if (vm.doubleTapLock && !ScreenLock.ready(ctx)) vm.showLockSetup = true
         }
-        ActionLine("🔒 Lock the phone now") { ScreenLock.lockOrAsk(ctx) }
-        Text(if (allowed) "Permission given. You can take it back below." else "The first time, Android asks you to allow screen lock.",
-            color = Sys.Dim, fontSize = 12.sp)
-        if (allowed) ActionLine("Remove lock permission", color = Sys.Warn) { ScreenLock.remove(ctx) }
+        val status = when {
+            access -> "✓ Ready · Accessibility switch (fingerprint keeps working)"
+            admin -> "✓ Ready · Screen-lock permission (PIN needed after each lock)"
+            else -> "Not allowed yet · tap “Set up” below"
+        }
+        Text(status, color = if (access || admin) Sys.Ok else Sys.Warn, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(vertical = 4.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip("🔒 Lock now", highlight = true) { if (!ScreenLock.lock(ctx)) vm.showLockSetup = true }
+            Chip(if (access || admin) "Change method" else "Set up") { vm.showLockSetup = true }
+            if (admin) Chip("Remove permission") { ScreenLock.removeAdmin(ctx); vm.systemMessage = "Screen-lock permission removed" }
+        }
     }
     SystemPanel("Phone lock screen") {
         Text("The PIN, fingerprint and lock-screen clock belong to Android itself. These open the right pages in your phone settings.",
@@ -337,7 +376,7 @@ private fun ColumnScope.LockTab(vm: LauncherViewModel, onClose: () -> Unit) {
 }
 
 @Composable
-private fun ColumnScope.HomeTab(vm: LauncherViewModel, actions: HostActions, onEditName: () -> Unit) {
+private fun ColumnScope.HomeTab(vm: LauncherViewModel, actions: HostActions, onEditName: () -> Unit, onClose: () -> Unit) {
     SystemPanel("You") {
         ActionLine("Name: ${vm.playerName}  ›") { onEditName() }
         ActionLine("Mode: ${nice(vm.modeOverride)}  ›") { vm.cycleMode() }
@@ -349,8 +388,13 @@ private fun ColumnScope.HomeTab(vm: LauncherViewModel, actions: HostActions, onE
             vm.travelMode) { vm.pickTravelMode(it) }
     }
     SystemPanel("Arranging apps") {
-        Text("• Long-press an app and drag it to move it.\n• Long-press and let go for the app menu.\n• Open a folder and tap ✎ to rename it.",
+        Text("• Hold a widget (or an empty spot) to arrange the home screen, then drag cards up or down.\n" +
+            "• Hold an app and drag it to move it. Hold and let go for the app menu.\n" +
+            "• App menu › “Add to / Remove from home screen”.\n" +
+            "• Open a folder and tap ✎ to rename it.\n• Pull down on the home screen for notifications.",
             color = Sys.Text, fontSize = 13.sp)
+        Spacer(Modifier.height(6.dp))
+        Row { Chip("↕ Arrange home now", highlight = true) { vm.arranging = true; onClose() } }
     }
     SystemPanel("Default home") {
         ActionLine(if (vm.isDefaultHome) "✓ ASCEND is your home screen" else "Make ASCEND your home screen  ›") { actions.requestHome() }

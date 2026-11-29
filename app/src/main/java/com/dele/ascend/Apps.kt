@@ -96,13 +96,17 @@ class AppRepository(private val context: Context) {
 
     fun loadApps(look: IconLook, iconPack: String, folderOverride: (String) -> String?): List<AppEntry> {
         val pm = context.packageManager
-        val pack = if (iconPack.isNotBlank()) IconPacks.load(context, iconPack) else null
+        val pack: IconSource? = when {
+            iconPack == HyperTheme.ICONS_ID -> HyperTheme.loadIcons()
+            iconPack.isNotBlank() -> IconPacks.load(context, iconPack)
+            else -> null
+        }
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         @Suppress("DEPRECATION")
         val infos = pm.queryIntentActivities(intent, 0)
         val px = (72 * context.resources.displayMetrics.density).toInt()
 
-        return infos.asSequence()
+        val list = infos.asSequence()
             .filter { it.activityInfo.packageName != context.packageName }
             .mapNotNull { ri ->
                 runCatching {
@@ -115,13 +119,17 @@ class AppRepository(private val context: Context) {
                         activityName = ai.name,
                         folder = folderOverride(ai.packageName)
                             ?: Categorizer.categorize(ai.packageName, label, ai.applicationInfo).title,
-                        icon = IconStyler.render(ri.loadIcon(pm), px, key, look, pack?.iconFor(ai.packageName, ai.name)).asImageBitmap(),
+                        icon = ri.loadIcon(pm).let { original ->
+                            IconStyler.render(original, px, key, look, pack?.iconFor(ai.packageName, ai.name, original)).asImageBitmap()
+                        },
                     )
                 }.getOrNull()
             }
             .distinctBy { it.key }
             .sortedBy { it.label.lowercase() }
             .toList()
+        pack?.close()
+        return list
     }
 
     fun launch(app: AppEntry) {

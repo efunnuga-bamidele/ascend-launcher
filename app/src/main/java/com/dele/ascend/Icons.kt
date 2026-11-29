@@ -274,9 +274,9 @@ object IconPacks {
             .distinctBy { it.pkg }.sortedBy { it.label.lowercase() }
     }
 
-    class Pack(private val res: Resources, private val pkg: String, private val map: Map<String, String>) {
+    class Pack(private val res: Resources, private val pkg: String, private val map: Map<String, String>) : IconSource {
         @Suppress("DiscouragedApi")
-        fun iconFor(appPkg: String, activity: String): Drawable? {
+        override fun iconFor(appPkg: String, activity: String, original: Drawable): Drawable? {
             val name = map["$appPkg/$activity"] ?: map.entries.firstOrNull { it.key.startsWith("$appPkg/") }?.value ?: return null
             val id = res.getIdentifier(name, "drawable", pkg)
             if (id == 0) return null
