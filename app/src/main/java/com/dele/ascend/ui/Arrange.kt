@@ -64,6 +64,7 @@ import com.dele.ascend.ScreenLock
 private val CARD_ICONS = mapOf(
     "clock" to "⏰", "weather" to "⛅", "alerts" to "⚠️", "apps" to "▦", "navigate" to "🧭", "agenda" to "📅",
     "tasks" to "✅", "focus" to "🎯", "news" to "📰", "level" to "⚔️", "monitor" to "📱",
+    "controls" to "🎛", "shift" to "⏱", "note" to "📝",
 )
 
 /**

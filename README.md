@@ -4,6 +4,14 @@ A home-screen launcher for the Poco X7 (HyperOS / Android 14+), in a sci‑fi "S
 Once set as the default Home app it takes over the home screen, starts automatically after every
 reboot, and the Home button or gesture always returns to it.
 
+## New in v8
+- **Next alarm fixed**: only alarms from your Clock app are shown (other apps' reminders appear as a small note), with "Tomorrow · in 8 h" style wording. It updates as soon as you change an alarm.
+- **Bigger second clock** showing the time difference (e.g. "+1 h").
+- New widgets: **Quick controls** (torch, internet, Bluetooth, volume, Do Not Disturb, battery, location, camera, lock), **Work shift log** (start/end shift, hours today and this week, break reminders) and **Quick note**.
+
+## New in v7
+- Fixed Fade/Zoom transitions; type "settings" in Search to open ASCEND settings.
+
 ## New in v6
 - **Double-tap to lock fixed** (v5 closed the permission screen instantly). Two ways to allow it: the Accessibility switch (keeps fingerprint unlock) or the screen-lock permission.
 - **Drag and drop the home screen**: hold any widget or an empty spot, then drag cards up or down. The app row is now a card too and sits after the first widgets.

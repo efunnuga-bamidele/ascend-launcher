@@ -49,6 +49,9 @@ data class Task(val text: String, val done: Boolean)
 data class Place(val name: String, val address: String)
 data class DeviceStats(val battery: Int, val ramUsed: Float, val storageUsed: Float, val storageFreeGb: Int)
 
+/** Your next alarm: [time] e.g. "06:30", [day] e.g. "Tomorrow · in 8 h 49 min", [note] about where it came from. */
+data class AlarmInfo(val time: String, val day: String, val note: String?)
+
 /** A wallpaper picture found on the phone, with a small preview. */
 data class PhoneWall(val file: File, val thumb: androidx.compose.ui.graphics.ImageBitmap)
 
@@ -127,6 +130,22 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var nextAlarm by mutableStateOf<String?>(null)
         private set
+    var alarmInfo by mutableStateOf<AlarmInfo?>(null)
+        private set
+    var shiftStart by mutableStateOf(prefs.shiftStart)
+        private set
+    var shiftLog by mutableStateOf(prefs.shiftLog)
+        private set
+    var note by mutableStateOf(prefs.note)
+        private set
+    var torchOn by mutableStateOf(false)
+        private set
+    private val torchCallback = object : android.hardware.camera2.CameraManager.TorchCallback() {
+        override fun onTorchModeChanged(cameraId: String, enabled: Boolean) { torchOn = enabled }
+    }
+    private val alarmReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) { refreshNextAlarm() }
+    }
     var recents by mutableStateOf(prefs.recents)
         private set
     var widgetIds by mutableStateOf(prefs.widgetOrder)
@@ -178,6 +197,8 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         if (prefs.themeId == "custom") Sys.theme = Themes.byId("custom")
         refreshApps()
         refreshNextAlarm()
+        runCatching { app.getSystemService(android.hardware.camera2.CameraManager::class.java)
+            ?.registerTorchCallback(torchCallback, android.os.Handler(android.os.Looper.getMainLooper())) }
         iconPacks = IconPacks.installed(app)
         runCatching { WallpaperManager.getInstance(app).addOnColorsChangedListener(coloursListener, android.os.Handler(android.os.Looper.getMainLooper())) }
         if (followPhone) matchPhoneTheme(prefs.customTheme.endsWith(",1"), quiet = true)
@@ -196,9 +217,12 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         }
         ContextCompat.registerReceiver(app, packageReceiver, filter, ContextCompat.RECEIVER_EXPORTED)
         ContextCompat.registerReceiver(app, screenReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
+        ContextCompat.registerReceiver(app, alarmReceiver, IntentFilter(AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED), ContextCompat.RECEIVER_EXPORTED)
     }
 
     override fun onCleared() {
+        runCatching { getApplication<Application>().getSystemService(android.hardware.camera2.CameraManager::class.java)?.unregisterTorchCallback(torchCallback) }
+        runCatching { getApplication<Application>().unregisterReceiver(alarmReceiver) }
         runCatching { WallpaperManager.getInstance(getApplication()).removeOnColorsChangedListener(coloursListener) }
         runCatching { getApplication<Application>().unregisterReceiver(packageReceiver) }
         runCatching { getApplication<Application>().unregisterReceiver(screenReceiver) }
@@ -607,6 +631,57 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
 
 
 
+
+    // ── Quick controls, shift log, note ──────────────────────────
+
+    fun toggleTorch() {
+        val cm = getApplication<Application>().getSystemService(android.hardware.camera2.CameraManager::class.java) ?: return
+        runCatching {
+            val id = cm.cameraIdList.firstOrNull { cid ->
+                cm.getCameraCharacteristics(cid).get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            } ?: return
+            cm.setTorchMode(id, !torchOn)
+        }.onFailure { systemMessage = "The torch is busy (is the camera open?)" }
+    }
+
+    private fun today() = java.time.LocalDate.now().toString()
+
+    fun startShift() {
+        shiftStart = System.currentTimeMillis(); prefs.shiftStart = shiftStart
+        systemMessage = "Shift started at " + LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
+    }
+
+    fun endShift() {
+        if (shiftStart == 0L) return
+        val mins = ((System.currentTimeMillis() - shiftStart) / 60_000).toInt()
+        val day = Instant.ofEpochMilli(shiftStart).atZone(ZoneId.systemDefault()).toLocalDate().toString()
+        val map = LinkedHashMap<String, Int>()
+        shiftLog.forEach { l -> l.split("|").takeIf { it.size == 2 }?.let { map[it[0]] = it[1].toIntOrNull() ?: 0 } }
+        map[day] = (map[day] ?: 0) + mins
+        shiftLog = map.entries.toList().takeLast(60).map { "${it.key}|${it.value}" }
+        prefs.shiftLog = shiftLog
+        shiftStart = 0L; prefs.shiftStart = 0L
+        gainXp(10, "Shift ended · ${mins / 60} h ${mins % 60} min logged")
+    }
+
+    private fun loggedOn(day: String) = shiftLog.firstOrNull { it.startsWith("$day|") }?.substringAfter('|')?.toIntOrNull() ?: 0
+
+    /** Minutes worked today, including a shift that is still running. */
+    fun shiftToday(nowMs: Long = System.currentTimeMillis()): Int =
+        loggedOn(today()) + if (shiftStart > 0L) ((nowMs - shiftStart) / 60_000).toInt() else 0
+
+    /** Minutes worked this week (Monday to today). */
+    fun shiftWeek(nowMs: Long = System.currentTimeMillis()): Int {
+        val d = java.time.LocalDate.now()
+        val monday = d.minusDays((d.dayOfWeek.value - 1).toLong())
+        var total = 0
+        var x = monday
+        while (!x.isAfter(d)) { total += loggedOn(x.toString()); x = x.plusDays(1) }
+        return total + if (shiftStart > 0L) ((nowMs - shiftStart) / 60_000).toInt() else 0
+    }
+
+    fun saveNote(text: String) { note = text.trim(); prefs.note = note }
+
     // ── Poco / HyperOS theme ─────────────────────────────────────
 
     /** Picks a theme yourself (stops following the phone's colours). */
@@ -856,12 +931,56 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * Android reports the next alarm set by *any* app (calendars, reminders, games…), which is
+     * why v5–v7 could show a strange "Mon 00:00". Now only alarms from your Clock app count;
+     * anything else is shown as a small note with the app's name.
+     */
     fun refreshNextAlarm() {
-        val am = getApplication<Application>().getSystemService(AlarmManager::class.java)
-        val next = runCatching { am?.nextAlarmClock?.triggerTime }.getOrNull()
-        nextAlarm = next?.let {
-            Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("EEE HH:mm"))
+        val ctx = getApplication<Application>()
+        val am = ctx.getSystemService(AlarmManager::class.java)
+        val info = runCatching { am?.nextAlarmClock }.getOrNull()
+        val pm = ctx.packageManager
+        @Suppress("DEPRECATION")
+        val clockApps = runCatching {
+            pm.queryIntentActivities(Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS), 0).map { it.activityInfo.packageName }
+        }.getOrDefault(emptyList()).toSet() + setOf("com.android.deskclock", "com.google.android.deskclock")
+        val creator = info?.showIntent?.creatorPackage
+        val fromClock = info != null && (creator == null || creator in clockApps)
+        val zone = ZoneId.systemDefault()
+
+        fun describe(at: java.time.ZonedDateTime): String {
+            val today = java.time.LocalDate.now(zone)
+            val dayName = when (at.toLocalDate()) {
+                today -> "Today"
+                today.plusDays(1) -> "Tomorrow"
+                else -> at.format(DateTimeFormatter.ofPattern("EEE d MMM"))
+            }
+            val mins = java.time.Duration.between(java.time.ZonedDateTime.now(zone), at).toMinutes().coerceAtLeast(0)
+            val inText = when {
+                mins < 60 -> "in $mins min"
+                mins < 24 * 60 -> "in ${mins / 60} h ${mins % 60} min"
+                else -> "in ${mins / (24 * 60)} days"
+            }
+            return "$dayName · $inText"
         }
+
+        if (info != null && fromClock) {
+            val at = Instant.ofEpochMilli(info.triggerTime).atZone(zone)
+            alarmInfo = AlarmInfo(at.format(DateTimeFormatter.ofPattern("HH:mm")), describe(at), null)
+        } else {
+            // Some clock apps only write the old "next alarm" text.
+            @Suppress("DEPRECATION")
+            val legacy = runCatching { android.provider.Settings.System.getString(ctx.contentResolver, android.provider.Settings.System.NEXT_ALARM_FORMATTED) }
+                .getOrNull()?.takeIf { it.isNotBlank() }
+            val other = info?.let {
+                val name = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(creator ?: "", 0)).toString() }.getOrDefault("another app")
+                val at = Instant.ofEpochMilli(it.triggerTime).atZone(zone)
+                "$name has a reminder at ${at.format(DateTimeFormatter.ofPattern("EEE HH:mm"))}"
+            }
+            alarmInfo = if (legacy != null) AlarmInfo(legacy, "From your Clock app", other) else AlarmInfo("Off", "No alarm set", other)
+        }
+        nextAlarm = alarmInfo?.takeIf { it.time != "Off" }?.let { "${it.day.substringBefore(" ·")} ${it.time}" }
     }
 
     // ── Your own order of apps ───────────────────────────────────
@@ -977,6 +1096,11 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             if (left > 0) out += Alert(0, "⚔️", "$left daily quest${if (left == 1) "" else "s"} left — streak at stake")
         }
         if (focusEndAt > 0L) out += Alert(0, "🎯", "Focus session running")
+        if (shiftStart > 0L) {
+            val h = (System.currentTimeMillis() - shiftStart) / 3_600_000
+            if (h >= 10) out += Alert(2, "⏱", "On shift for $h hours — time for a proper break")
+            else if (h >= 5) out += Alert(0, "⏱", "On shift for $h hours — remember a break")
+        }
         return out.sortedByDescending { it.level }
     }
 

@@ -217,4 +217,17 @@ class Prefs(context: Context) {
     var followPhone: Boolean
         get() = sp.getBoolean("followPhone", false)
         set(v) = sp.edit().putBoolean("followPhone", v).apply()
+
+    /** Work shift: start time (0 = not on shift) and finished minutes per day ("2026-11-29|480"). */
+    var shiftStart: Long
+        get() = sp.getLong("shiftStart", 0L)
+        set(v) = sp.edit().putLong("shiftStart", v).apply()
+
+    var shiftLog: List<String>
+        get() = lines("shiftLog")
+        set(v) = putLines("shiftLog", v)
+
+    var note: String
+        get() = str("note", "")
+        set(v) = put("note", v)
 }

@@ -53,13 +53,16 @@ val WIDGETS = listOf(
     "weather" to "Weather",
     "alerts" to "Heads-up alerts",
     "apps" to "Home apps (Maps & favourites)",
+    "controls" to "Quick controls",
     "navigate" to "Navigate",
+    "shift" to "Work shift log",
     "agenda" to "Agenda",
     "tasks" to "Today's tasks",
     "focus" to "Focus timer",
     "news" to "News headlines",
     "level" to "Level & XP",
     "monitor" to "Phone status",
+    "note" to "Quick note",
 )
 
 fun startSafely(ctx: Context, intent: Intent) {
@@ -90,6 +93,19 @@ private fun FactCell(label: String, value: String, modifier: Modifier = Modifier
     }
 }
 
+/** A tile with a large reading, e.g. an alarm time or a second city's clock. */
+@Composable
+private fun BigCell(label: String, value: String, sub: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier.clip(RoundedCornerShape(16.dp)).background(Sys.Text.copy(alpha = 0.06f)).padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        Text(label, color = Sys.Dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(value, color = Sys.Text, fontFamily = Sys.Mono, fontSize = 30.sp,
+            fontWeight = if (Sys.theme.pro) FontWeight.Normal else FontWeight.SemiBold, maxLines = 1)
+        Text(sub, color = Sys.Cyan, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
 /** Big clock, a second city, your next alarm and quick alarm / timer buttons. */
 @Composable
 fun ClockWidget(vm: LauncherViewModel, now: LocalDateTime, onNewAlarm: () -> Unit) {
@@ -108,10 +124,27 @@ fun ClockWidget(vm: LauncherViewModel, now: LocalDateTime, onNewAlarm: () -> Uni
             }
         }
         Spacer(Modifier.height(10.dp))
+        val alarm = vm.alarmInfo
+        val local = ZonedDateTime.now()
+        val diffMin = (there.offset.totalSeconds - local.offset.totalSeconds) / 60
+        val diffText = when {
+            diffMin == 0 -> "Same time"
+            diffMin % 60 == 0 -> "%+d h".format(diffMin / 60)
+            else -> "%+d h %02d".format(diffMin / 60, kotlin.math.abs(diffMin % 60))
+        } + when {
+            there.toLocalDate().isAfter(local.toLocalDate()) -> " · tomorrow"
+            there.toLocalDate().isBefore(local.toLocalDate()) -> " · yesterday"
+            else -> ""
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FactCell("⏰ Next alarm", vm.nextAlarm ?: "None set", Modifier.weight(1f))
-            FactCell("🌍 ${vm.city2.substringAfterLast('/').replace('_', ' ')}", there.format(DateTimeFormatter.ofPattern("HH:mm")),
-                Modifier.weight(1f).clickable { vm.cycleCity2() })
+            BigCell("⏰ Next alarm", alarm?.time ?: "Off", alarm?.day ?: "No alarm set",
+                Modifier.weight(1f).clickable { startSafely(ctx, Intent(AlarmClock.ACTION_SHOW_ALARMS)) })
+            BigCell("🌍 ${vm.city2.substringAfterLast('/').replace('_', ' ')}", there.format(DateTimeFormatter.ofPattern("HH:mm")),
+                "$diffText · tap to change", Modifier.weight(1f).clickable { vm.cycleCity2() })
+        }
+        alarm?.note?.let {
+            Text("ℹ $it", color = Sys.Dim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 6.dp, start = 4.dp))
         }
         Spacer(Modifier.height(10.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -431,5 +464,82 @@ fun ThemeCard(t: AscendTheme, active: Boolean, onClick: () -> Unit, modifier: Mo
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (active) Text("✓", color = t.accent, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End)
         }
+    }
+}
+
+
+/** One-tap phone controls. Torch works directly; the rest open the right panel. */
+@Composable
+fun ControlsWidget(vm: LauncherViewModel, onLock: () -> Unit) {
+    val ctx = LocalContext.current
+    fun open(action: String) = startSafely(ctx, Intent(action))
+    val items = listOf(
+        Triple(if (vm.torchOn) "🔦 Torch on" else "🔦 Torch", vm.torchOn) { vm.toggleTorch() },
+        Triple("📶 Internet", false) { open("android.settings.panel.action.INTERNET_CONNECTIVITY") },
+        Triple("ᛒ Bluetooth", false) { open(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS) },
+        Triple("🔊 Volume", false) { open("android.settings.panel.action.VOLUME") },
+        Triple("🌙 Do not disturb", false) { open("android.settings.ZEN_MODE_SETTINGS") },
+        Triple("🔋 Battery", false) { open(android.provider.Settings.ACTION_BATTERY_SAVER_SETTINGS) },
+        Triple("📍 Location", false) { open(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS) },
+        Triple("📷 Camera", false) { open(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA) },
+        Triple("🔒 Lock", false) { onLock() },
+    )
+    SystemPanel("Quick controls") {
+        items.chunked(3).forEach { row ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { (label, on, act) ->
+                    Box(
+                        Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                            .background(if (on) Sys.Cyan.copy(alpha = 0.25f) else Sys.Text.copy(alpha = 0.07f))
+                            .clickable { act() }.padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(label, color = if (on) Sys.Cyan else Sys.Text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun hm(mins: Int) = "${mins / 60} h %02d".format(mins % 60)
+
+/** Clock in and out of a job; keeps today's and this week's hours. */
+@Composable
+fun ShiftWidget(vm: LauncherViewModel, now: LocalDateTime) {
+    val running = vm.shiftStart > 0L
+    @Suppress("UNUSED_VARIABLE") val tick = now
+    SystemPanel("Work shift", trailing = if (running) "End shift" else "Start shift",
+        onTrailing = { if (running) vm.endShift() else vm.startShift() }) {
+        if (running) {
+            val started = java.time.Instant.ofEpochMilli(vm.shiftStart).atZone(ZoneId.systemDefault())
+            val mins = ((System.currentTimeMillis() - vm.shiftStart) / 60_000).toInt()
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(hm(mins), color = Sys.Text, fontFamily = Sys.Mono, fontSize = 34.sp,
+                    fontWeight = if (Sys.theme.pro) FontWeight.Light else FontWeight.Medium)
+                Spacer(Modifier.width(10.dp))
+                Text("since ${started.format(DateTimeFormatter.ofPattern("HH:mm"))}", color = Sys.Cyan, fontSize = 13.sp,
+                    modifier = Modifier.padding(bottom = 6.dp))
+            }
+        } else {
+            Text("Tap “Start shift” when you arrive on site.", color = Sys.Dim, fontSize = 13.sp)
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FactCell("Today", hm(vm.shiftToday()), Modifier.weight(1f))
+            FactCell("This week", hm(vm.shiftWeek()), Modifier.weight(1f))
+            FactCell("Of 40 h", "${(vm.shiftWeek() * 100 / (40 * 60)).coerceAtMost(999)}%", Modifier.weight(1f))
+        }
+    }
+}
+
+/** A short note you can see at a glance. */
+@Composable
+fun NoteWidget(vm: LauncherViewModel, onEdit: () -> Unit) {
+    SystemPanel("Quick note", trailing = "Edit", onTrailing = onEdit) {
+        Text(vm.note.ifBlank { "Tap Edit to jot down a part number, address or reminder." },
+            color = if (vm.note.isBlank()) Sys.Dim else Sys.Text, fontSize = 15.sp,
+            modifier = Modifier.fillMaxWidth().clickable { onEdit() })
     }
 }

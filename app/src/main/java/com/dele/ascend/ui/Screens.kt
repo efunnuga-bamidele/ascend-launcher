@@ -202,6 +202,7 @@ fun AscendApp(vm: LauncherViewModel, actions: HostActions) {
     if (managePlaces) PlacesDialog(vm) { managePlaces = false }
     when (ask) {
         "name" -> InputDialog("Player name", listOf("Name"), listOf(vm.playerName), { vm.rename(it[0]); ask = "" }) { ask = "" }
+        "note" -> InputDialog("Quick note", listOf("Note"), listOf(vm.note), onDone = { vm.saveNote(it[0]); ask = "" }) { ask = "" }
         "task" -> InputDialog("New task", listOf("What needs doing?"), onDone = { vm.addTask(it[0]); ask = "" }) { ask = "" }
         "place" -> InputDialog("Save a place", listOf("Name (e.g. Depot)", "Address or postcode"),
             onDone = { vm.addPlace(it[0], it[1]); ask = "" }) { ask = "" }
@@ -335,6 +336,9 @@ private fun HomePage(
                             "news" -> NewsWidget(vm)
                             "level" -> LevelWidget(vm, onOpen = onSystem)
                             "monitor" -> MonitorWidget(vm, now)
+                            "controls" -> ControlsWidget(vm, onLock = { if (!ScreenLock.lock(ctx)) vm.showLockSetup = true })
+                            "shift" -> ShiftWidget(vm, now)
+                            "note" -> NoteWidget(vm, onEdit = { onAsk("note") })
                         }
                     }
                 }
