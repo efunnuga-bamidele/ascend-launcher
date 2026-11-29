@@ -1,0 +1,47 @@
+# ASCEND — Dele's personal System launcher
+
+A home-screen launcher for the Poco X7 (HyperOS / Android 14+), in a sci‑fi "System window" style.
+Once set as the default Home app it takes over the home screen, starts automatically after every
+reboot, and the Home button or gesture always returns to it.
+
+## What it does (v1)
+- **Status window**: player name, level, rank (E → S), XP bar, daily streak, a daily directive
+- **Daily Quest**: 4 personal-growth quests a day; tap to complete for XP, clear all four for a +50 bonus
+- **Work / Home modes**: auto (weekdays 07:00–17:59 = WORK) or tap the MODE chip to force one
+- **Loadout**: the apps for the current mode; long-press any app to pin it to WORK or HOME
+- **Inventory** (swipe left): every app, smart search (`wa` → WhatsApp, `gm` → Google Maps, Enter opens the top hit)
+- **Auto groups**: WORK, LEARN, SOCIAL, TOOLS, FUN, OTHER; long-press to move an app
+- **In-app updates**: shows a banner when a newer build is on GitHub Releases
+
+## One-time setup
+1. **Add two repository secrets** (GitHub → repo → Settings → Secrets and variables → Actions → New secret):
+   - `KEYSTORE_BASE64`: the contents of `KEYSTORE_BASE64.txt`
+   - `KEYSTORE_PASSWORD`: the contents of `KEYSTORE_PASSWORD.txt`
+
+   Keep `ascend.jks` and its password somewhere safe (e.g. a password manager). Every update must be
+   signed with this same key, or Android will refuse to install it over the old one.
+2. Go to **Actions** → *Build & Release ASCEND* → **Run workflow** (or just push a change).
+3. On the phone, open **Releases**, download `ascend-v1.0.N.apk` and install it (allow "install unknown apps" for your browser).
+4. Open ASCEND and tap **HOME AUTHORITY NOT GRANTED**, then choose ASCEND as the default Home app.
+   (Manual route on HyperOS: Settings → Apps → Default apps → Home app → ASCEND.)
+
+### HyperOS tips so it never gets closed
+- Settings → Apps → ASCEND → **Autostart: on**, and **Battery saver: No restrictions**
+- In Recents, long-press ASCEND → **Lock**
+
+## Upgrading it gradually
+Edit the code (Android Studio, or straight on github.com), commit to `main`, and GitHub builds a new release.
+The phone shows **UPDATE AVAILABLE** and you tap to install.
+
+Easy first edits:
+- `app/src/main/java/com/dele/ascend/Progress.kt`: your quests, XP values and daily directives
+- `app/src/main/java/com/dele/ascend/Apps.kt`: keywords that decide which group an app lands in
+- `app/src/main/java/com/dele/ascend/ui/Components.kt`: the colour palette (`Sys`)
+
+## Limits (Android rules, not bugs)
+A launcher replaces the home screen, app drawer and Home button. It can't replace the lock screen,
+notification shade, quick settings or the Settings app without rooting the phone, which would put
+banking apps and the warranty at risk.
+
+## Build locally
+`./gradlew assembleRelease` (JDK 17 + Android SDK 34). Without the signing env vars it uses the debug key.
