@@ -1,14 +1,23 @@
 package com.dele.ascend
 
+import android.app.ActivityManager
 import android.app.Application
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.ImageDecoder
+import android.net.Uri
+import android.os.BatteryManager
+import android.os.Environment
+import android.os.StatFs
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
@@ -20,6 +29,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.LocalDateTime
+
+data class Task(val text: String, val done: Boolean)
+data class Place(val name: String, val address: String)
+data class DeviceStats(val battery: Int, val ramUsed: Float, val storageUsed: Float, val storageFreeGb: Int)
 
 class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = AppRepository(app)
@@ -43,9 +56,28 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var weather by mutableStateOf<Weather?>(null)
         private set
-    var themedIcons by mutableStateOf(prefs.themedIcons)
+    var agenda by mutableStateOf<List<AgendaItem>?>(null)
         private set
-    var wallpaper by mutableStateOf(prefs.wallpaper)
+    var iconStyle by mutableStateOf(prefs.iconStyle)
+        private set
+    var iconShape by mutableStateOf(prefs.iconShape)
+        private set
+    var wallpaperMode by mutableStateOf(prefs.wallpaperMode)
+        private set
+    var wallpapers by mutableStateOf<List<ImageBitmap>>(emptyList())
+        private set
+    var slide by mutableIntStateOf(0)
+    var hidden by mutableStateOf(prefs.hiddenWidgets)
+        private set
+    var customFolders by mutableStateOf(prefs.customFolders)
+        private set
+    var tasks by mutableStateOf(prefs.tasks.map { Task(it.substringAfter('|'), it.startsWith("1|")) })
+        private set
+    var places by mutableStateOf(prefs.places.map { Place(it.substringBefore('|'), it.substringAfter('|')) })
+        private set
+    var focusEndAt by mutableLongStateOf(prefs.focusEndAt)
+        private set
+    var focusMinutes by mutableIntStateOf(prefs.focusMinutes)
         private set
     var isDefaultHome by mutableStateOf(true)
     var systemMessage by mutableStateOf<String?>(null)
@@ -62,6 +94,8 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         refreshApps()
         refreshDay()
         refreshWeather()
+        refreshAgenda()
+        loadWallpapers()
         checkForUpdate()
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED)
@@ -78,9 +112,14 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun refreshApps() {
-        val palette = if (themedIcons) Sys.theme.icons.map { it.first.toArgb() to it.second.toArgb() } else null
+        val t = Sys.theme
+        val look = IconLook(
+            style = iconStyle, shape = iconShape,
+            palette = t.icons.map { it.first.toArgb() to it.second.toArgb() },
+            accent = t.accent.toArgb(), accent2 = t.accent2.toArgb(), panel = t.panel.toArgb(), light = t.light,
+        )
         viewModelScope.launch {
-            apps = withContext(Dispatchers.IO) { repo.loadApps(palette) { prefs.groupOverride(it) } }
+            apps = withContext(Dispatchers.IO) { repo.loadApps(look) { prefs.folderOverride(it) } }
         }
     }
 
@@ -90,18 +129,65 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         prefs.themeId = id
         Sys.theme = Themes.byId(id)
         refreshApps()
-        systemMessage = "Theme applied: ${Sys.theme.name}"
     }
 
-    fun toggleThemedIcons() {
-        themedIcons = !themedIcons
-        prefs.themedIcons = themedIcons
+    fun cycleIconStyle() {
+        iconStyle = IconStyler.styles[(IconStyler.styles.indexOf(iconStyle) + 1) % IconStyler.styles.size]
+        prefs.iconStyle = iconStyle
         refreshApps()
     }
 
-    fun toggleWallpaper() {
-        wallpaper = !wallpaper
-        prefs.wallpaper = wallpaper
+    fun cycleIconShape() {
+        iconShape = IconStyler.shapes[(IconStyler.shapes.indexOf(iconShape) + 1) % IconStyler.shapes.size]
+        prefs.iconShape = iconShape
+        refreshApps()
+    }
+
+    fun cycleWallpaperMode() {
+        val modes = listOf("SYSTEM", "PAGES", "SLIDESHOW", "HIDDEN")
+        wallpaperMode = modes[(modes.indexOf(wallpaperMode) + 1) % modes.size]
+        prefs.wallpaperMode = wallpaperMode
+    }
+
+    /** Called after you pick images. Keeps permission to read them after a reboot. */
+    fun setWallpaperImages(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        val cr = getApplication<Application>().contentResolver
+        val picked = uris.take(8)
+        picked.forEach { runCatching { cr.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
+        prefs.wallpaperUris = picked.map { it.toString() }
+        if (wallpaperMode == "SYSTEM" || wallpaperMode == "HIDDEN") {
+            wallpaperMode = "PAGES"; prefs.wallpaperMode = wallpaperMode
+        }
+        loadWallpapers()
+        systemMessage = "${picked.size} wallpaper image(s) selected"
+    }
+
+    private fun loadWallpapers() {
+        val uris = prefs.wallpaperUris
+        if (uris.isEmpty()) { wallpapers = emptyList(); return }
+        val cr = getApplication<Application>().contentResolver
+        viewModelScope.launch {
+            wallpapers = withContext(Dispatchers.IO) {
+                uris.mapNotNull { s ->
+                    runCatching {
+                        ImageDecoder.decodeBitmap(ImageDecoder.createSource(cr, Uri.parse(s))) { decoder, info, _ ->
+                            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                            // Shrink big photos so they do not eat the phone's memory.
+                            val longest = maxOf(info.size.width, info.size.height)
+                            var sample = 1
+                            while (longest / sample > 2200) sample *= 2
+                            decoder.setTargetSampleSize(sample)
+                        }.asImageBitmap()
+                    }.getOrNull()
+                }
+            }
+        }
+    }
+
+    fun toggleWidget(id: String) {
+        hidden = if (id in hidden) hidden - id else hidden + id
+        prefs.hiddenWidgets = hidden
     }
 
     fun refreshWeather() {
@@ -114,7 +200,83 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun refreshAgenda() {
+        val ctx = getApplication<Application>()
+        viewModelScope.launch { agenda = withContext(Dispatchers.IO) { Agenda.upcoming(ctx) } }
+    }
+
+    fun deviceStats(): DeviceStats {
+        val ctx = getApplication<Application>()
+        val battery = ctx.getSystemService(BatteryManager::class.java)
+            ?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: 0
+        val mem = ActivityManager.MemoryInfo()
+        ctx.getSystemService(ActivityManager::class.java)?.getMemoryInfo(mem)
+        val ram = if (mem.totalMem > 0) 1f - mem.availMem.toFloat() / mem.totalMem else 0f
+        val fs = StatFs(Environment.getDataDirectory().path)
+        val total = fs.totalBytes.toFloat().coerceAtLeast(1f)
+        return DeviceStats(battery, ram, 1f - fs.availableBytes / total, (fs.availableBytes / 1_073_741_824L).toInt())
+    }
+
+    // ── Productivity widgets ─────────────────────────────────────
+
+    private fun saveTasks(v: List<Task>) {
+        tasks = v
+        prefs.tasks = v.map { (if (it.done) "1|" else "0|") + it.text }
+    }
+
+    fun addTask(text: String) {
+        val t = text.trim().replace("\n", " ")
+        if (t.isNotEmpty()) saveTasks(tasks + Task(t, false))
+    }
+
+    fun toggleTask(index: Int) {
+        val t = tasks.getOrNull(index) ?: return
+        saveTasks(tasks.toMutableList().also { it[index] = t.copy(done = !t.done) })
+        if (!t.done) gainXp(5, "Task done: ${t.text}")
+    }
+
+    fun clearDoneTasks() = saveTasks(tasks.filter { !it.done })
+
+    fun addPlace(name: String, address: String) {
+        val n = name.trim().replace("|", " ")
+        val a = address.trim().replace("\n", " ")
+        if (n.isEmpty() || a.isEmpty()) return
+        places = places + Place(n, a)
+        prefs.places = places.map { "${it.name}|${it.address}" }
+    }
+
+    fun removePlace(p: Place) {
+        places = places - p
+        prefs.places = places.map { "${it.name}|${it.address}" }
+    }
+
+    fun cycleFocusMinutes() {
+        focusMinutes = when (focusMinutes) { 15 -> 25; 25 -> 45; 45 -> 60; else -> 15 }
+        prefs.focusMinutes = focusMinutes
+    }
+
+    fun startFocus() {
+        focusEndAt = System.currentTimeMillis() + focusMinutes * 60_000L
+        prefs.focusEndAt = focusEndAt
+        systemMessage = "Focus session started: $focusMinutes minutes"
+    }
+
+    fun stopFocus(completed: Boolean) {
+        if (focusEndAt == 0L) return
+        focusEndAt = 0L
+        prefs.focusEndAt = 0L
+        if (completed) gainXp(20, "Focus session complete. Well done.")
+    }
+
     // ── Quests, XP and levels ────────────────────────────────────
+
+    private fun gainXp(amount: Int, message: String) {
+        val before = Leveling.level(xp)
+        xp += amount
+        prefs.xp = xp
+        val after = Leveling.level(xp)
+        systemMessage = if (after > before) "LEVEL UP. You have reached Level $after." else "$message   +$amount XP"
+    }
 
     /** Resets quests at midnight and keeps the streak honest. */
     fun refreshDay() {
@@ -126,6 +288,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             if (last.isNotEmpty() && last != today.minusDays(1).toString() && last != today.toString()) {
                 prefs.streak = 0
             }
+            clearDoneTasks()
         }
         streak = prefs.streak
         questDone = prefs.questDone
@@ -137,21 +300,14 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         val done = questDone + q.id
         prefs.questDone = done
         questDone = done
-        var msg = "Quest complete: ${q.title}   +${q.xp} XP"
-        var gained = q.xp
         if (todaysQuests.all { it.id in done }) {
-            gained += 50
             prefs.streak = prefs.streak + 1
             prefs.lastClearDate = LocalDate.now().toString()
             streak = prefs.streak
-            msg = "Daily Quest cleared. Bonus +50 XP. Streak: $streak days"
+            gainXp(q.xp + 50, "Daily Quest cleared. Streak: $streak days")
+        } else {
+            gainXp(q.xp, "Quest complete: ${q.title}")
         }
-        val before = Leveling.level(xp)
-        xp += gained
-        prefs.xp = xp
-        val after = Leveling.level(xp)
-        if (after > before) msg = "LEVEL UP. You have reached Level $after."
-        systemMessage = msg
     }
 
     fun rename(name: String) {
@@ -160,7 +316,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         playerName = clean
     }
 
-    // ── Modes, loadout and dock ──────────────────────────────────
+    // ── Modes, loadout, dock and folders ─────────────────────────
 
     fun currentMode(now: LocalDateTime): Mode = when (modeOverride) {
         "WORK" -> Mode.WORK
@@ -179,15 +335,22 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         repo.launch(app)
     }
 
-    /** Your pinned apps for this mode, or your most-used apps from the right groups. */
+    /** Your pinned apps for this mode, or your most-used apps from the right folders. */
     fun loadout(mode: Mode): List<AppEntry> {
         @Suppress("UNUSED_VARIABLE") val v = pinsVersion // re-read when pins change
         val pins = prefs.pins(mode)
         val pinned = apps.filter { it.key in pins }
         if (pinned.isNotEmpty()) return pinned.take(12)
-        val groups = if (mode == Mode.WORK) setOf(AppGroup.WORK, AppGroup.MINE, AppGroup.TOOLS)
+        val groups = if (mode == Mode.WORK) setOf(AppGroup.WORK, AppGroup.MINE, AppGroup.TOOLS, AppGroup.TRAVEL)
         else setOf(AppGroup.SOCIAL, AppGroup.FUN, AppGroup.LEARN, AppGroup.AI)
-        return apps.filter { it.group in groups }.sortedByDescending { prefs.usage(it.key) }.take(8)
+        val titles = groups.map { it.title }.toSet()
+        return apps.filter { it.folder in titles }.sortedByDescending { prefs.usage(it.key) }.take(8)
+    }
+
+    /** The row of apps on the first screen: Maps first, then the best of your loadout. */
+    fun quickRow(mode: Mode): List<AppEntry> {
+        val maps = apps.firstOrNull { it.packageName == MAPS_PACKAGE }
+        return (listOfNotNull(maps) + loadout(mode).filter { it.packageName != MAPS_PACKAGE }).take(4)
     }
 
     fun isPinned(mode: Mode, app: AppEntry): Boolean {
@@ -230,14 +393,44 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         pinsVersion++
     }
 
-    fun setGroup(app: AppEntry, group: AppGroup) {
-        prefs.setGroupOverride(app.packageName, group)
-        apps = apps.map { if (it.packageName == app.packageName) it.copy(group = group) else it }
+    /** Every folder name: yours first, then the built-in ones. */
+    fun folderNames(): List<String> = (customFolders + AppGroup.entries.map { it.title }).distinct()
+
+    /** Folders to show: your own (even when empty), then built-in ones that contain apps. */
+    fun folders(): List<Pair<String, List<AppEntry>>> {
+        val byFolder = apps.groupBy { it.folder }
+        return folderNames().map { it to (byFolder[it] ?: emptyList()) }
+            .filter { it.second.isNotEmpty() || it.first in customFolders }
+    }
+
+    fun appsIn(folder: String): List<AppEntry> = apps.filter { it.folder == folder }
+
+    fun addFolder(name: String): Boolean {
+        val n = name.trim().replace("\n", " ").take(24)
+        if (n.isEmpty() || folderNames().any { it.equals(n, ignoreCase = true) }) return false
+        customFolders = customFolders + n
+        prefs.customFolders = customFolders
+        return true
+    }
+
+    /** Deletes one of your folders. Its apps go back to their automatic folders. */
+    fun deleteFolder(name: String) {
+        appsIn(name).forEach { prefs.setFolderOverride(it.packageName, null) }
+        customFolders = customFolders - name
+        prefs.customFolders = customFolders
+        refreshApps()
+    }
+
+    /** Moves an app into a folder, or back to its automatic folder when [folder] is null. */
+    fun setFolder(app: AppEntry, folder: String?) {
+        prefs.setFolderOverride(app.packageName, folder)
+        if (folder == null) refreshApps()
+        else apps = apps.map { if (it.packageName == app.packageName) it.copy(folder = folder) else it }
     }
 
     /** Smart search: prefix > word start > contains > initials ("wa" -> WhatsApp, "gm" -> Google Maps). */
-    fun search(query: String, group: AppGroup?): List<AppEntry> {
-        val base = if (group == null) apps else apps.filter { it.group == group }
+    fun search(query: String, folder: String?): List<AppEntry> {
+        val base = if (folder == null) apps else apps.filter { it.folder == folder }
         val q = query.trim().lowercase()
         if (q.isEmpty()) return base
         return base.mapNotNull { a ->

@@ -17,9 +17,10 @@ import android.os.Build
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 
+/** The built-in folders. You can also create your own folders inside the launcher. */
 enum class AppGroup(val title: String) {
-    MINE("MY BUILDS"), WORK("WORK"), LEARN("LEARN"), AI("AI TOOLS"), SOCIAL("COMMS"),
-    FINANCE("FINANCE"), TRAVEL("TRAVEL"), SHOP("SHOPPING"), TOOLS("TOOLS"), FUN("FUN"), OTHER("OTHER")
+    MINE("My Builds"), DEV("Dev Tools"), AI("AI Tools"), GOOGLE("Google"), WORK("Work"), LEARN("Learn"),
+    SOCIAL("Comms"), FINANCE("Finance"), TRAVEL("Travel"), SHOP("Shopping"), TOOLS("Tools"), FUN("Fun"), OTHER("Other")
 }
 
 enum class Mode { WORK, HOME }
@@ -28,11 +29,13 @@ data class AppEntry(
     val label: String,
     val packageName: String,
     val activityName: String,
-    val group: AppGroup,
+    val folder: String,
     val icon: ImageBitmap,
 ) {
     val key: String get() = "$packageName/$activityName"
 }
+
+const val MAPS_PACKAGE = "com.google.android.apps.maps"
 
 /** Sorts apps into folders automatically. You can override any app by long-pressing it. */
 object Categorizer {
@@ -40,7 +43,8 @@ object Categorizer {
     private val rules: List<Pair<AppGroup, List<String>>> = listOf(
         // Web apps you installed from Chrome (your own builds) land here.
         AppGroup.MINE to listOf("webapk", "com.dele."),
-        AppGroup.AI to listOf("claude", "anthropic", "chatgpt", "openai", "gemini", "bard", "copilot", "perplexity", "deepseek", "grok"),
+        AppGroup.DEV to listOf("github", "gitlab", "termux", "vscode", "replit", "acode", "pydroid", "postman", "expo", "vercel", "supabase", "figma", "stackoverflow"),
+        AppGroup.AI to listOf("claude", "anthropic", "chatgpt", "openai", "copilot", "perplexity", "deepseek", "grok"),
         AppGroup.FINANCE to listOf(
             "bank", "monzo", "revolut", "lemfi", "paypal", "wallet", "moneybox", "trading", "binance",
             "coinbase", "klarna", "barclays", "lloyds", "hsbc", "natwest", "santander", "starling",
@@ -55,9 +59,9 @@ object Categorizer {
             "easyjet", "nationalexpress", "skyscanner", "citymapper", "charge", "zap", "volkswagen"
         ),
         AppGroup.WORK to listOf(
-            "outlook", "teams", "office", "excel", "powerpoint", "slack", "atlas", "zoom", "apps.docs",
-            "sheets", "slides", "gmail", "calendar", "linkedin", "authenticator", "adobe", "scanner",
-            "pdf", "onedrive", "sharepoint", "indeed", "workday", "dropbox", "webex", "wps", "github"
+            "outlook", "teams", "office", "excel", "powerpoint", "slack", "atlas", "zoom", "linkedin",
+            "authenticator", "adobe", "scanner", "pdf", "onedrive", "sharepoint", "indeed", "workday",
+            "dropbox", "webex", "wps"
         ),
         AppGroup.LEARN to listOf(
             "duolingo", "coursera", "udemy", "kindle", "books", "khan", "notion", "anki", "audible",
@@ -74,13 +78,16 @@ object Categorizer {
         ),
         AppGroup.TOOLS to listOf(
             "settings", "camera", "clock", "calculator", "files", "gallery", "photos", "weather",
-            "chrome", "browser", "brave", "security", "compass", "recorder", "notes", "torch",
-            "flashlight", "vpn", "tunnelbear", "cleaner", "vending", "installer", "miui", "xiaomi", "poco", "alexa"
+            "browser", "brave", "security", "compass", "recorder", "notes", "torch", "flashlight",
+            "vpn", "tunnelbear", "cleaner", "installer", "miui", "xiaomi", "poco", "alexa"
         ),
     )
 
     fun categorize(pkg: String, label: String, info: ApplicationInfo?): AppGroup {
         val hay = "$pkg $label".lowercase()
+        if (rules[0].second.any { hay.contains(it) }) return AppGroup.MINE
+        // Everything made by Google goes into the Google folder.
+        if (pkg.startsWith("com.google.") || pkg == "com.android.vending" || pkg == "com.android.chrome") return AppGroup.GOOGLE
         for ((group, keys) in rules) if (keys.any { hay.contains(it) }) return group
         return when (info?.category) {
             ApplicationInfo.CATEGORY_GAME,
@@ -96,49 +103,108 @@ object Categorizer {
     }
 }
 
+/** Everything the icon painter needs to know about the current theme and your choices. */
+data class IconLook(
+    val style: String,
+    val shape: String,
+    val palette: List<Pair<Int, Int>>,
+    val accent: Int,
+    val accent2: Int,
+    val panel: Int,
+    val light: Boolean,
+)
+
 /**
- * Draws every app icon in one consistent shape.
- * With a palette: a glossy gradient tile in the theme's colours, with the app's symbol on top.
- * Without: the app's original icon, just clipped to the same rounded shape.
+ * Draws every app icon in one consistent shape and style.
+ *  GLOSS    glossy tile in the theme's colours
+ *  COLOUR   glossy tile in the app's own colour
+ *  AURORA   every tile uses the theme's two accent colours
+ *  GLASS    frosted glass tile
+ *  OUTLINE  dark tile with an accent outline and accent symbol
+ *  ORIGINAL the app's own icon, clipped to the chosen shape
  */
 object IconStyler {
-    fun render(d: Drawable, px: Int, key: String, palette: List<Pair<Int, Int>>?): Bitmap {
+    val styles = listOf("GLOSS", "COLOUR", "AURORA", "GLASS", "OUTLINE", "ORIGINAL")
+    val shapes = listOf("ROUNDED", "CIRCLE", "SQUARE")
+
+    fun render(d: Drawable, px: Int, key: String, look: IconLook): Bitmap {
         val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val size = px.toFloat()
         val rect = RectF(0f, 0f, size, size)
-        val path = Path().apply { addRoundRect(rect, size * 0.27f, size * 0.27f, Path.Direction.CW) }
+        val radius = size * when (look.shape) { "CIRCLE" -> 0.5f; "SQUARE" -> 0.16f; else -> 0.27f }
+        val path = Path().apply { addRoundRect(rect, radius, radius, Path.Direction.CW) }
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         c.clipPath(path)
         // Adaptive icon layers are drawn 50% larger than the visible tile.
         val o = (size * 0.25f).toInt()
+        val adaptive = d as? AdaptiveIconDrawable
+        val mono = if (Build.VERSION.SDK_INT >= 33 && adaptive != null) adaptive.monochrome else null
 
-        if (palette.isNullOrEmpty()) {
-            if (d is AdaptiveIconDrawable) {
-                d.background?.let { it.setBounds(-o, -o, px + o, px + o); it.draw(c) }
-                d.foreground?.let { it.setBounds(-o, -o, px + o, px + o); it.draw(c) }
+        fun drawOriginal() {
+            if (adaptive != null) {
+                adaptive.background?.let { it.setBounds(-o, -o, px + o, px + o); it.draw(c) }
+                adaptive.foreground?.let { it.setBounds(-o, -o, px + o, px + o); it.draw(c) }
             } else {
                 d.setBounds(0, 0, px, px); d.draw(c)
             }
-            return bmp
+        }
+        fun gloss() {
+            paint.style = Paint.Style.FILL
+            paint.shader = LinearGradient(0f, 0f, 0f, size * 0.55f, 0x4DFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)
+            c.drawRect(0f, 0f, size, size * 0.55f, paint)
+            paint.shader = LinearGradient(0f, size * 0.7f, 0f, size, 0x00000000, 0x2E000000, Shader.TileMode.CLAMP)
+            c.drawRect(0f, size * 0.7f, size, size, paint)
+            paint.shader = null
+        }
+        fun outline(color: Int) {
+            paint.shader = null
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = size * 0.06f // half is clipped away, leaving a thin rim
+            paint.color = color
+            c.drawPath(path, paint)
+            paint.style = Paint.Style.FILL
         }
 
-        val (top, bottom) = palette[Math.floorMod(key.hashCode(), palette.size)]
-        paint.shader = LinearGradient(0f, 0f, 0f, size, top, bottom, Shader.TileMode.CLAMP)
-        c.drawRect(rect, paint)
+        if (look.style == "ORIGINAL") { drawOriginal(); return bmp }
+        // In COLOUR style, apps without a simple symbol keep their own artwork under the gloss.
+        if (look.style == "COLOUR" && mono == null) { drawOriginal(); gloss(); return bmp }
 
-        val mono = if (Build.VERSION.SDK_INT >= 33 && d is AdaptiveIconDrawable) d.monochrome else null
+        var glyph = Color.WHITE
+        when (look.style) {
+            "COLOUR" -> {
+                val base = dominant(d)
+                paint.shader = LinearGradient(0f, 0f, 0f, size, shade(base, 1.22f), shade(base, 0.82f), Shader.TileMode.CLAMP)
+            }
+            "AURORA" -> paint.shader = LinearGradient(0f, 0f, size, size, look.accent, look.accent2, Shader.TileMode.CLAMP)
+            "GLASS" -> {
+                paint.shader = null
+                paint.color = if (look.light) 0xCCFFFFFF.toInt() else 0x3DFFFFFF
+                if (look.light) glyph = look.accent
+            }
+            "OUTLINE" -> {
+                paint.shader = null
+                paint.color = look.panel
+                glyph = look.accent
+            }
+            else -> {
+                val (top, bottom) = look.palette[Math.floorMod(key.hashCode(), look.palette.size)]
+                paint.shader = LinearGradient(0f, 0f, 0f, size, top, bottom, Shader.TileMode.CLAMP)
+            }
+        }
+        c.drawRect(rect, paint)
+        paint.shader = null
+
         when {
             mono != null -> {
                 val m = mono.mutate()
-                m.setTint(Color.WHITE)
+                m.setTint(glyph)
                 val mo = (size * 0.20f).toInt()
                 m.setBounds(-mo, -mo, px + mo, px + mo); m.draw(c)
             }
-            d is AdaptiveIconDrawable -> {
-                val fg = d.foreground
-                if (fg != null) { fg.setBounds(-o, -o, px + o, px + o); fg.draw(c) }
-                else { d.setBounds(0, 0, px, px); d.draw(c) }
+            adaptive != null -> {
+                val fg = adaptive.foreground
+                if (fg != null) { fg.setBounds(-o, -o, px + o, px + o); fg.draw(c) } else drawOriginal()
             }
             else -> {
                 val inset = (size * 0.13f).toInt()
@@ -146,18 +212,45 @@ object IconStyler {
             }
         }
 
-        // Glass highlight on the top half and a soft shade at the bottom.
-        paint.shader = LinearGradient(0f, 0f, 0f, size * 0.55f, 0x55FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)
-        c.drawRect(0f, 0f, size, size * 0.55f, paint)
-        paint.shader = LinearGradient(0f, size * 0.7f, 0f, size, 0x00000000, 0x33000000, Shader.TileMode.CLAMP)
-        c.drawRect(0f, size * 0.7f, size, size, paint)
+        when (look.style) {
+            "GLASS" -> outline(if (look.light) 0x33000000 else 0x80FFFFFF.toInt())
+            "OUTLINE" -> outline(look.accent)
+            else -> gloss()
+        }
         return bmp
     }
+
+    /** The app icon's own main colour, kept in a range where a white symbol stays readable. */
+    private fun dominant(d: Drawable): Int {
+        val n = 24
+        val small = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
+        d.setBounds(0, 0, n, n); d.draw(Canvas(small))
+        var r = 0f; var g = 0f; var b = 0f; var total = 0f
+        val hsv = FloatArray(3)
+        for (y in 0 until n) for (x in 0 until n) {
+            val p = small.getPixel(x, y)
+            if (Color.alpha(p) < 128) continue
+            Color.colorToHSV(p, hsv)
+            val w = hsv[1] * hsv[2] + 0.02f
+            r += Color.red(p) * w; g += Color.green(p) * w; b += Color.blue(p) * w; total += w
+        }
+        small.recycle()
+        if (total <= 0f) return 0xFF5B6B80.toInt()
+        Color.colorToHSV(Color.rgb((r / total).toInt(), (g / total).toInt(), (b / total).toInt()), hsv)
+        hsv[2] = hsv[2].coerceIn(0.38f, 0.78f)
+        return Color.HSVToColor(hsv)
+    }
+
+    private fun shade(color: Int, factor: Float): Int = Color.rgb(
+        (Color.red(color) * factor).toInt().coerceIn(0, 255),
+        (Color.green(color) * factor).toInt().coerceIn(0, 255),
+        (Color.blue(color) * factor).toInt().coerceIn(0, 255),
+    )
 }
 
 class AppRepository(private val context: Context) {
 
-    fun loadApps(palette: List<Pair<Int, Int>>?, groupOverride: (String) -> AppGroup?): List<AppEntry> {
+    fun loadApps(look: IconLook, folderOverride: (String) -> String?): List<AppEntry> {
         val pm = context.packageManager
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         @Suppress("DEPRECATION")
@@ -175,9 +268,9 @@ class AppRepository(private val context: Context) {
                         label = label,
                         packageName = ai.packageName,
                         activityName = ai.name,
-                        group = groupOverride(ai.packageName)
-                            ?: Categorizer.categorize(ai.packageName, label, ai.applicationInfo),
-                        icon = IconStyler.render(ri.loadIcon(pm), px, key, palette).asImageBitmap(),
+                        folder = folderOverride(ai.packageName)
+                            ?: Categorizer.categorize(ai.packageName, label, ai.applicationInfo).title,
+                        icon = IconStyler.render(ri.loadIcon(pm), px, key, look).asImageBitmap(),
                     )
                 }.getOrNull()
             }

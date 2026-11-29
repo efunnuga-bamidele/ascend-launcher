@@ -7,9 +7,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 
 /**
- * A theme is just a set of colours. To add your own, copy one block in [Themes.all],
- * change the id, name and colours, and push to GitHub.
- * `icons` are the top/bottom colours of the glossy icon tiles.
+ * A theme is a set of colours plus a style.
+ * `pro = true` gives the clean professional look (normal font, no grid, soft borders).
+ * `pro = false` gives the sci-fi "System" look (mono font, grid, glowing borders).
+ * To add your own, copy one line in [Themes.all], change the id, name and colours, and push.
+ * `icons` are the top/bottom colours of the icon tiles.
  */
 data class AscendTheme(
     val id: String,
@@ -22,6 +24,7 @@ data class AscendTheme(
     val dim: Color,
     val icons: List<Pair<Color, Color>>,
     val light: Boolean = false,
+    val pro: Boolean = false,
 )
 
 private fun c(hex: Long) = Color(0xFF000000 or hex)
@@ -29,6 +32,24 @@ private fun g(top: Long, bottom: Long) = c(top) to c(bottom)
 
 object Themes {
     val all = listOf(
+        // ── Professional ──
+        AscendTheme("graphite", "Graphite", c(0x0F1115), c(0x1B1F27), c(0x6EA8FE), c(0x9BB4D6), c(0xECEFF4), c(0x8B94A3),
+            listOf(g(0x5B8DEF, 0x3A63C8), g(0x4FB3A5, 0x2E8377), g(0x8F7BE8, 0x6450C4), g(0xE0916B, 0xBD6A45), g(0x6E7A8C, 0x4A5568)), pro = true),
+        AscendTheme("navy", "Executive Navy", c(0x0A1224), c(0x14213D), c(0xE5B769), c(0x7FA3D9), c(0xF4EFE6), c(0x96A3B8),
+            listOf(g(0xE9C27A, 0xB88A3A), g(0x5E86C4, 0x34558F), g(0x4FA5A0, 0x2C736F), g(0xC97B63, 0x9A5140)), pro = true),
+        AscendTheme("sage", "Slate & Sage", c(0x111614), c(0x1D2622), c(0x8FBFA0), c(0xD9C9A3), c(0xEEF2EE), c(0x93A198),
+            listOf(g(0x8FBFA0, 0x5E8F70), g(0xD9BE86, 0xA98C52), g(0x7DA3B8, 0x4F7488), g(0xB58FA6, 0x865F77)), pro = true),
+        AscendTheme("carbon", "Carbon", c(0x0C0C0D), c(0x19191B), c(0xFF7A45), c(0xC9C9CF), c(0xF2F2F3), c(0x8E8E93),
+            listOf(g(0x48484D, 0x2A2A2E), g(0xFF8A5B, 0xD95B2A), g(0x6C6C72, 0x3E3E43)), pro = true),
+        AscendTheme("ocean", "Deep Ocean", c(0x071A1F), c(0x0F2A32), c(0x4FD1C5), c(0x7CC4F0), c(0xE6F4F4), c(0x86A6AB),
+            listOf(g(0x4FD1C5, 0x2A9D94), g(0x63B3ED, 0x3478B8), g(0x7F9CF5, 0x4C63C4), g(0x68D391, 0x3A9D5F)), pro = true),
+        AscendTheme("rosewood", "Rosewood", c(0x160C10), c(0x26151B), c(0xE8A0A8), c(0xD9B38C), c(0xF7ECEE), c(0xA8939A),
+            listOf(g(0xD98A94, 0xA85763), g(0xD9B38C, 0xA67F55), g(0x9A8FC9, 0x675C99), g(0x7FB0A3, 0x4F8073)), pro = true),
+        AscendTheme("ivory", "Ivory", c(0xF6F3EE), c(0xFFFFFF), c(0x2F5D8A), c(0xB5803A), c(0x1F2328), c(0x6B7078),
+            listOf(g(0x4F7FB0, 0x2F5D8A), g(0xC99A55, 0x9C7030), g(0x5E9E8C, 0x3B7566), g(0xB5697A, 0x8A4455)), light = true, pro = true),
+        AscendTheme("titanium", "Titanium", c(0xECEEF1), c(0xFFFFFF), c(0x3B5BDB), c(0x0CA678), c(0x15181D), c(0x646B75),
+            listOf(g(0x5C7CFA, 0x3B5BDB), g(0x20C997, 0x0CA678), g(0xFF922B, 0xE8590C), g(0x868E96, 0x495057)), light = true, pro = true),
+        // ── Sci-fi "System" ──
         AscendTheme("monarch", "MONARCH BLUE", c(0x02060F), c(0x0A1A36), c(0x4FC3FF), c(0x8B5CF6), c(0xE4F0FF), c(0x8CA6C8),
             listOf(g(0x5CCBFF, 0x1E5FD0), g(0xA78BFA, 0x5B2FD0), g(0x3DE6CE, 0x0E8F8A), g(0x7FB2FF, 0x2B4FB8))),
         AscendTheme("ember", "EMBER GLASS", c(0x15171C), c(0x2A2F3B), c(0xFF6B6B), c(0xF6C568), c(0xFFF1EC), c(0xBFAFAC),
@@ -39,22 +60,14 @@ object Themes {
             listOf(g(0xFF66DA, 0xB0178F), g(0x57EAFF, 0x1687C2), g(0xAD75FF, 0x5A22C9), g(0xFFDB57, 0xE08A00))),
         AscendTheme("emerald", "EMERALD GRID", c(0x020B06), c(0x08281A), c(0x3DFF8B), c(0xB6FF3D), c(0xDFFFE9), c(0x7FB894),
             listOf(g(0x66FFA5, 0x128F4A), g(0xCCFF66, 0x5E9E0E), g(0x47E6C6, 0x0E7F72))),
-        AscendTheme("solar", "SOLAR FLARE", c(0x100701), c(0x2E1705), c(0xFF9A2E), c(0xFFE14D), c(0xFFF0DC), c(0xC9A583),
-            listOf(g(0xFFB757, 0xD9600A), g(0xFFE875, 0xD9A20A), g(0xFF8266, 0xB8301A))),
-        AscendTheme("arctic", "ARCTIC LIGHT", c(0xF2F7FC), c(0xFFFFFF), c(0x0A84FF), c(0x5E5CE6), c(0x0E1A2B), c(0x5B6B80),
-            listOf(g(0x74C8FF, 0x0A6FE0), g(0x9694FF, 0x4A3FD0), g(0x66E4C6, 0x0E9F8A), g(0xFFB975, 0xE0660A)), light = true),
-        AscendTheme("amethyst", "ROYAL AMETHYST", c(0x0B0514), c(0x21133A), c(0xC77DFF), c(0xFF7AB6), c(0xF3E8FF), c(0xA892C4),
-            listOf(g(0xD08FFF, 0x7A2FD0), g(0xFF8CC0, 0xC22A72), g(0x8FA2FF, 0x3A48C9))),
         AscendTheme("steam", "STEAMWORKS", c(0x0B0D0E), c(0x1E2628), c(0xE8935A), c(0x3DD6C6), c(0xF2E9E1), c(0xA39A92),
             listOf(g(0xF2A973, 0xA8531E), g(0x57E4D4, 0x157F78), g(0xC9CED6, 0x6F7885))),
-        AscendTheme("mono", "MIDNIGHT MONO", c(0x000000), c(0x161616), c(0xFFFFFF), c(0x9A9A9A), c(0xF5F5F5), c(0x8A8A8A),
-            listOf(g(0x666666, 0x1E1E1E), g(0x858585, 0x333333))),
     )
 
     fun byId(id: String): AscendTheme = all.firstOrNull { it.id == id } ?: all[0]
 }
 
-/** The live palette. Everything on screen reads its colours from here. */
+/** The live palette. Everything on screen reads its colours and font from here. */
 object Sys {
     var theme by mutableStateOf(Themes.all[0])
 
@@ -67,5 +80,7 @@ object Sys {
     val Dim get() = theme.dim
     val Ok get() = if (theme.light) Color(0xFF0E9F6E) else Color(0xFF34E3A1)
     val Warn get() = if (theme.light) Color(0xFFC96A00) else Color(0xFFFFB454)
-    val Mono = FontFamily.Monospace
+    val Mono: FontFamily get() = if (theme.pro) FontFamily.Default else FontFamily.Monospace
+    /** Section headings: "◆ TITLE" in sci-fi themes, plain "Title" in professional ones. */
+    fun heading(s: String): String = if (theme.pro) s else "◆ $s"
 }

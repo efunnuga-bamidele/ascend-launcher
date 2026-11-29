@@ -1,5 +1,6 @@
 package com.dele.ascend
 
+import android.Manifest
 import android.app.role.RoleManager
 import android.content.Intent
 import android.os.Bundle
@@ -10,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import com.dele.ascend.ui.AscendApp
+import com.dele.ascend.ui.HostActions
 
 class MainActivity : ComponentActivity() {
     private val vm: LauncherViewModel by viewModels()
@@ -19,13 +21,27 @@ class MainActivity : ComponentActivity() {
             vm.isDefaultHome = isDefaultHome()
         }
 
+    private val calendarRequest =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { vm.refreshAgenda() }
+
+    private val imagePicker =
+        registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> vm.setWallpaperImages(uris) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { AscendApp(vm, onRequestHome = ::requestHomeRole) }
+        val actions = HostActions(
+            requestHome = ::requestHomeRole,
+            requestCalendar = { runCatching { calendarRequest.launch(Manifest.permission.READ_CALENDAR) } },
+            pickImages = { runCatching { imagePicker.launch(arrayOf("image/*")) } },
+            systemWallpaper = {
+                runCatching { startActivity(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), "Set wallpaper")) }
+            },
+        )
+        setContent { AscendApp(vm, actions) }
     }
 
-    /** Home pressed while ASCEND is already open: snap back to the dashboard. */
+    /** Home pressed while ASCEND is already open: snap back to the first page. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         vm.homeSignal++
@@ -35,6 +51,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         vm.refreshDay()
         vm.refreshWeather()
+        vm.refreshAgenda()
         vm.isDefaultHome = isDefaultHome()
     }
 

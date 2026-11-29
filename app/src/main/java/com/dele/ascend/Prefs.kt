@@ -6,22 +6,27 @@ import android.content.Context
 class Prefs(context: Context) {
     private val sp = context.getSharedPreferences("ascend", Context.MODE_PRIVATE)
 
+    private fun str(key: String, def: String) = sp.getString(key, def) ?: def
+    private fun put(key: String, v: String) = sp.edit().putString(key, v).apply()
+    private fun lines(key: String): List<String> = str(key, "").split("\n").filter { it.isNotBlank() }
+    private fun putLines(key: String, v: List<String>) = put(key, v.joinToString("\n"))
+
     var xp: Int
         get() = sp.getInt("xp", 0)
         set(v) = sp.edit().putInt("xp", v).apply()
 
     var playerName: String
-        get() = sp.getString("name", "DELE") ?: "DELE"
-        set(v) = sp.edit().putString("name", v).apply()
+        get() = str("name", "DELE")
+        set(v) = put("name", v)
 
     /** "AUTO", "WORK" or "HOME" */
     var modeOverride: String
-        get() = sp.getString("mode", "AUTO") ?: "AUTO"
-        set(v) = sp.edit().putString("mode", v).apply()
+        get() = str("mode", "AUTO")
+        set(v) = put("mode", v)
 
     var questDate: String
-        get() = sp.getString("qdate", "") ?: ""
-        set(v) = sp.edit().putString("qdate", v).apply()
+        get() = str("qdate", "")
+        set(v) = put("qdate", v)
 
     var questDone: Set<String>
         get() = sp.getStringSet("qdone", emptySet())?.toSet() ?: emptySet()
@@ -32,31 +37,56 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putInt("streak", v).apply()
 
     var lastClearDate: String
-        get() = sp.getString("lastclear", "") ?: ""
-        set(v) = sp.edit().putString("lastclear", v).apply()
+        get() = str("lastclear", "")
+        set(v) = put("lastclear", v)
 
+    // ── Look ──
     var themeId: String
-        get() = sp.getString("theme", "monarch") ?: "monarch"
-        set(v) = sp.edit().putString("theme", v).apply()
+        get() = str("theme", "monarch")
+        set(v) = put("theme", v)
 
-    var themedIcons: Boolean
-        get() = sp.getBoolean("themedIcons", true)
-        set(v) = sp.edit().putBoolean("themedIcons", v).apply()
+    var iconStyle: String
+        get() = str("iconStyle", "GLOSS")
+        set(v) = put("iconStyle", v)
 
-    var wallpaper: Boolean
-        get() = sp.getBoolean("wallpaper", true)
-        set(v) = sp.edit().putBoolean("wallpaper", v).apply()
+    var iconShape: String
+        get() = str("iconShape", "ROUNDED")
+        set(v) = put("iconShape", v)
 
+    /** SYSTEM, PAGES (one of your images per page), SLIDESHOW or HIDDEN */
+    var wallpaperMode: String
+        get() = str("wallMode", "SYSTEM")
+        set(v) = put("wallMode", v)
+
+    var wallpaperUris: List<String>
+        get() = lines("wallUris")
+        set(v) = putLines("wallUris", v)
+
+    var hiddenWidgets: Set<String>
+        get() = lines("hiddenWidgets").toSet()
+        set(v) = putLines("hiddenWidgets", v.toList())
+
+    // ── Apps ──
     /** Dock apps in order. Empty means "pick sensible defaults". */
     var dock: List<String>
-        get() = (sp.getString("dock", "") ?: "").split("\n").filter { it.isNotBlank() }
-        set(v) = sp.edit().putString("dock", v.joinToString("\n")).apply()
+        get() = lines("dock")
+        set(v) = putLines("dock", v)
 
-    fun groupOverride(pkg: String): AppGroup? =
-        sp.getString("g_$pkg", null)?.let { name -> AppGroup.entries.firstOrNull { it.name == name } }
+    /** Folders you created yourself. */
+    var customFolders: List<String>
+        get() = lines("folders")
+        set(v) = putLines("folders", v)
 
-    fun setGroupOverride(pkg: String, group: AppGroup) =
-        sp.edit().putString("g_$pkg", group.name).apply()
+    /** The folder you chose for an app, or null to let ASCEND decide. */
+    fun folderOverride(pkg: String): String? {
+        val v = sp.getString("g_$pkg", null) ?: return null
+        // Older versions stored the built-in group's code name.
+        return AppGroup.entries.firstOrNull { it.name == v }?.title ?: v
+    }
+
+    fun setFolderOverride(pkg: String, folder: String?) {
+        if (folder == null) sp.edit().remove("g_$pkg").apply() else put("g_$pkg", folder)
+    }
 
     fun usage(key: String): Int = sp.getInt("u_$key", 0)
     fun bumpUsage(key: String) = sp.edit().putInt("u_$key", usage(key) + 1).apply()
@@ -68,4 +98,23 @@ class Prefs(context: Context) {
         val cur = pins(mode)
         sp.edit().putStringSet("pins_${mode.name}", if (key in cur) cur - key else cur + key).apply()
     }
+
+    // ── Widgets ──
+    /** Each line is "1|text" (done) or "0|text". */
+    var tasks: List<String>
+        get() = lines("tasks")
+        set(v) = putLines("tasks", v)
+
+    /** Each line is "name|address". */
+    var places: List<String>
+        get() = lines("places")
+        set(v) = putLines("places", v)
+
+    var focusEndAt: Long
+        get() = sp.getLong("focusEnd", 0L)
+        set(v) = sp.edit().putLong("focusEnd", v).apply()
+
+    var focusMinutes: Int
+        get() = sp.getInt("focusMin", 25)
+        set(v) = sp.edit().putInt("focusMin", v).apply()
 }

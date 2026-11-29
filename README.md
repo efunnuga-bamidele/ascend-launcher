@@ -4,6 +4,15 @@ A home-screen launcher for the Poco X7 (HyperOS / Android 14+), in a sci‑fi "S
 Once set as the default Home app it takes over the home screen, starts automatically after every
 reboot, and the Home button or gesture always returns to it.
 
+## New in v3
+- **Your own folders**: Folders page → "+ New folder", then tick the apps. A **Google** folder is made automatically.
+- **Widget-first home screen**: world clock + hourly weather, agenda (your calendar), today's tasks, focus timer,
+  travel (saved places, one-tap navigation), level & XP, phone status. Maps is always first in the app row.
+- **Workshop page** for development: My Builds, Dev Tools, AI Tools.
+- **14 themes**: 8 professional (clean cards, normal font) and 6 sci-fi.
+- **6 icon styles** (Gloss, Colour, Aurora, Glass, Outline, Original) and 3 shapes.
+- **Wallpaper**: pick your own images (one per page, or a slideshow), or change the phone wallpaper.
+
 ## New in v2
 - **10 switchable themes** (THEMES chip → Control Panel). Add your own in `ui/Theme.kt`.
 - **Glossy themed icons** in each theme's colours (can be switched back to original icons)
