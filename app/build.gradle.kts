@@ -5,7 +5,9 @@ plugins {
 }
 
 // Every GitHub Actions run gets a higher number, so each build is a proper upgrade.
-val runNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
+// (+100 keeps GitHub builds newer than the first hand-built ones.)
+val runNumber = System.getenv("ASCEND_BUILD")?.toIntOrNull()
+    ?: ((System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt() + 100)
 // "owner/repo" used by the in-app update checker. Filled in automatically on GitHub.
 val updateRepo = System.getenv("GITHUB_REPOSITORY") ?: (project.findProperty("updateRepo") as String? ?: "")
 val keystorePath: String? = System.getenv("ASCEND_KEYSTORE_PATH")

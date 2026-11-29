@@ -25,6 +25,9 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Set build number
+        run: echo "ASCEND_BUILD=$((GITHUB_RUN_NUMBER + 100))" >> "$GITHUB_ENV"
+
       - name: Restore signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -44,11 +47,11 @@ jobs:
           ./gradlew --no-daemon assembleRelease
 
       - name: Name the APK
-        run: cp app/build/outputs/apk/release/app-release.apk "ascend-v1.0.${{ github.run_number }}.apk"
+        run: cp app/build/outputs/apk/release/app-release.apk "ascend-v1.0.${{ env.ASCEND_BUILD }}.apk"
 
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: ASCEND v1.0.${{ github.run_number }}
+          tag_name: v1.0.${{ env.ASCEND_BUILD }}
+          name: ASCEND v1.0.${{ env.ASCEND_BUILD }}
           body: ${{ github.event.head_commit.message }}
           files: ascend-*.apk

@@ -9,9 +9,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.dele.ascend.ui.Sys
+import com.dele.ascend.ui.Themes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -38,18 +41,27 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var update by mutableStateOf<UpdateInfo?>(null)
         private set
+    var weather by mutableStateOf<Weather?>(null)
+        private set
+    var themedIcons by mutableStateOf(prefs.themedIcons)
+        private set
+    var wallpaper by mutableStateOf(prefs.wallpaper)
+        private set
     var isDefaultHome by mutableStateOf(true)
     var systemMessage by mutableStateOf<String?>(null)
     var homeSignal by mutableIntStateOf(0)
     private var pinsVersion by mutableIntStateOf(0)
+    private var lastWeatherAt = 0L
 
     private val packageReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) { refreshApps() }
     }
 
     init {
+        Sys.theme = Themes.byId(prefs.themeId)
         refreshApps()
         refreshDay()
+        refreshWeather()
         checkForUpdate()
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED)
@@ -66,10 +78,43 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun refreshApps() {
+        val palette = if (themedIcons) Sys.theme.icons.map { it.first.toArgb() to it.second.toArgb() } else null
         viewModelScope.launch {
-            apps = withContext(Dispatchers.IO) { repo.loadApps { prefs.groupOverride(it) } }
+            apps = withContext(Dispatchers.IO) { repo.loadApps(palette) { prefs.groupOverride(it) } }
         }
     }
+
+    // ── Look & feel ──────────────────────────────────────────────
+
+    fun setTheme(id: String) {
+        prefs.themeId = id
+        Sys.theme = Themes.byId(id)
+        refreshApps()
+        systemMessage = "Theme applied: ${Sys.theme.name}"
+    }
+
+    fun toggleThemedIcons() {
+        themedIcons = !themedIcons
+        prefs.themedIcons = themedIcons
+        refreshApps()
+    }
+
+    fun toggleWallpaper() {
+        wallpaper = !wallpaper
+        prefs.wallpaper = wallpaper
+    }
+
+    fun refreshWeather() {
+        val now = System.currentTimeMillis()
+        if (now - lastWeatherAt < 30 * 60_000L) return
+        lastWeatherAt = now
+        viewModelScope.launch {
+            val w = withContext(Dispatchers.IO) { WeatherApi.fetch() }
+            if (w != null) weather = w else lastWeatherAt = 0L
+        }
+    }
+
+    // ── Quests, XP and levels ────────────────────────────────────
 
     /** Resets quests at midnight and keeps the streak honest. */
     fun refreshDay() {
@@ -115,6 +160,8 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         playerName = clean
     }
 
+    // ── Modes, loadout and dock ──────────────────────────────────
+
     fun currentMode(now: LocalDateTime): Mode = when (modeOverride) {
         "WORK" -> Mode.WORK
         "HOME" -> Mode.HOME
@@ -138,8 +185,8 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         val pins = prefs.pins(mode)
         val pinned = apps.filter { it.key in pins }
         if (pinned.isNotEmpty()) return pinned.take(12)
-        val groups = if (mode == Mode.WORK) setOf(AppGroup.WORK, AppGroup.TOOLS)
-        else setOf(AppGroup.SOCIAL, AppGroup.FUN, AppGroup.LEARN)
+        val groups = if (mode == Mode.WORK) setOf(AppGroup.WORK, AppGroup.MINE, AppGroup.TOOLS)
+        else setOf(AppGroup.SOCIAL, AppGroup.FUN, AppGroup.LEARN, AppGroup.AI)
         return apps.filter { it.group in groups }.sortedByDescending { prefs.usage(it.key) }.take(8)
     }
 
@@ -150,6 +197,36 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
 
     fun togglePin(mode: Mode, app: AppEntry) {
         prefs.togglePin(mode, app.key)
+        pinsVersion++
+    }
+
+    /** Up to 5 apps along the bottom of every page. */
+    fun dock(): List<AppEntry> {
+        @Suppress("UNUSED_VARIABLE") val v = pinsVersion
+        val saved = prefs.dock
+        if (saved.isNotEmpty()) {
+            val byKey = apps.associateBy { it.key }
+            return saved.mapNotNull { byKey[it] }.take(5)
+        }
+        val wanted = listOf(
+            listOf("dialer", "contacts", "phone"), listOf("messaging", "mms", "messag"),
+            listOf("chrome", "browser"), listOf("whatsapp"), listOf("camera"),
+        )
+        return wanted.mapNotNull { keys ->
+            keys.firstNotNullOfOrNull { k -> apps.firstOrNull { it.packageName.lowercase().contains(k) } }
+        }.distinctBy { it.key }
+    }
+
+    fun inDock(app: AppEntry): Boolean = dock().any { it.key == app.key }
+
+    fun toggleDock(app: AppEntry) {
+        val cur = dock().map { it.key }
+        val next = when {
+            app.key in cur -> cur - app.key
+            cur.size >= 5 -> { systemMessage = "Dock is full. Remove one app first."; return }
+            else -> cur + app.key
+        }
+        prefs.dock = next
         pinsVersion++
     }
 

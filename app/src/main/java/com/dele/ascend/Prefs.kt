@@ -35,6 +35,23 @@ class Prefs(context: Context) {
         get() = sp.getString("lastclear", "") ?: ""
         set(v) = sp.edit().putString("lastclear", v).apply()
 
+    var themeId: String
+        get() = sp.getString("theme", "monarch") ?: "monarch"
+        set(v) = sp.edit().putString("theme", v).apply()
+
+    var themedIcons: Boolean
+        get() = sp.getBoolean("themedIcons", true)
+        set(v) = sp.edit().putBoolean("themedIcons", v).apply()
+
+    var wallpaper: Boolean
+        get() = sp.getBoolean("wallpaper", true)
+        set(v) = sp.edit().putBoolean("wallpaper", v).apply()
+
+    /** Dock apps in order. Empty means "pick sensible defaults". */
+    var dock: List<String>
+        get() = (sp.getString("dock", "") ?: "").split("\n").filter { it.isNotBlank() }
+        set(v) = sp.edit().putString("dock", v.joinToString("\n")).apply()
+
     fun groupOverride(pkg: String): AppGroup? =
         sp.getString("g_$pkg", null)?.let { name -> AppGroup.entries.firstOrNull { it.name == name } }
 

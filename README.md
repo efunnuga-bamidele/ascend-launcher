@@ -4,6 +4,13 @@ A home-screen launcher for the Poco X7 (HyperOS / Android 14+), in a sci‑fi "S
 Once set as the default Home app it takes over the home screen, starts automatically after every
 reboot, and the Home button or gesture always returns to it.
 
+## New in v2
+- **10 switchable themes** (THEMES chip → Control Panel). Add your own in `ui/Theme.kt`.
+- **Glossy themed icons** in each theme's colours (can be switched back to original icons)
+- **Dock** (up to 5 apps), **folders**, page dots and a search pill
+- **World clock** (London / Lagos) and **weather** widget (town set in `Weather.kt`)
+- Your wallpaper shows through (can be hidden)
+
 ## What it does (v1)
 - **Status window**: player name, level, rank (E → S), XP bar, daily streak, a daily directive
 - **Daily Quest**: 4 personal-growth quests a day; tap to complete for XP, clear all four for a +50 bonus
