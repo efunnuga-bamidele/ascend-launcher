@@ -4,6 +4,16 @@ A home-screen launcher for the Poco X7 (HyperOS / Android 14+), in a sci‑fi "S
 Once set as the default Home app it takes over the home screen, starts automatically after every
 reboot, and the Home button or gesture always returns to it.
 
+## New in v4
+- Tasks can be removed (✕), and finished ones cleared.
+- **Time & weather follow your location** (town level, after you allow it): feels-like, rain chance, wind,
+  humidity, UV, sunrise/sunset and the next six hours. Tap the second clock to change its city.
+- **News headlines** widget (BBC feeds: Top stories, World, Africa, UK, Business, Technology).
+- **Icon size**: Small (five per row), Medium, Large, Extra large.
+- **20 themes**, each with its own built-in wallpaper artwork (Orbs, Bands, Rings, Dunes).
+- **Cover screen**: a lock-screen style face shown after the screen was off (Clock & weather, Level & day, Focus).
+- Greeting header, and "Search the web" from the search page.
+
 ## New in v3
 - **Your own folders**: Folders page → "+ New folder", then tick the apps. A **Google** folder is made automatically.
 - **Widget-first home screen**: world clock + hourly weather, agenda (your calendar), today's tasks, focus timer,

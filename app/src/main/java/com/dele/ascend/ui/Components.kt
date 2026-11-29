@@ -52,6 +52,7 @@ class HostActions(
     val requestCalendar: () -> Unit,
     val pickImages: () -> Unit,
     val systemWallpaper: () -> Unit,
+    val requestLocation: () -> Unit,
 )
 
 /** Soft shadow so labels stay readable on top of any wallpaper. */
@@ -178,6 +179,7 @@ fun AppTile(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
     showLabel: Boolean = true,
+    size: Int = Sys.iconSize,
 ) {
     Column(
         modifier
@@ -187,21 +189,29 @@ fun AppTile(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Image(app.icon, contentDescription = app.label, modifier = Modifier.size(56.dp))
+        Image(app.icon, contentDescription = app.label, modifier = Modifier.size(size.dp))
         if (showLabel) {
-            Text(app.label, color = Sys.Text, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            Text(app.label, color = Sys.Text, fontSize = if (size >= 64) 12.sp else 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center, style = labelStyle(), modifier = Modifier.fillMaxWidth())
         }
     }
 }
 
-/** Rows of four app icons. */
+/** Rows of app icons (four to a row, or five with small icons). */
 @Composable
-fun AppGrid(apps: List<AppEntry>, onClick: (AppEntry) -> Unit, onLong: (AppEntry) -> Unit) {
-    apps.chunked(4).forEach { row ->
+fun AppGrid(
+    apps: List<AppEntry>,
+    onClick: (AppEntry) -> Unit,
+    onLong: (AppEntry) -> Unit,
+    size: Int = Sys.iconSize,
+    cols: Int = Sys.columns,
+) {
+    apps.chunked(cols).forEach { row ->
         Row(Modifier.fillMaxWidth()) {
-            row.forEach { app -> AppTile(app, onClick = { onClick(app) }, onLongClick = { onLong(app) }, modifier = Modifier.weight(1f)) }
-            repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+            row.forEach { app ->
+                AppTile(app, onClick = { onClick(app) }, onLongClick = { onLong(app) }, modifier = Modifier.weight(1f), size = size)
+            }
+            repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
 }

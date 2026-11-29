@@ -58,6 +58,21 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var agenda by mutableStateOf<List<AgendaItem>?>(null)
         private set
+    var weatherPlace by mutableStateOf(prefs.lastPlace)
+        private set
+    var locationAllowed by mutableStateOf(true)
+        private set
+    var news by mutableStateOf<List<Headline>>(emptyList())
+        private set
+    var newsTopic by mutableIntStateOf(prefs.newsTopic)
+        private set
+    var city2 by mutableStateOf(prefs.city2)
+        private set
+    var coverStyle by mutableStateOf(prefs.coverStyle)
+        private set
+    var showCover by mutableStateOf(false)
+    var art by mutableIntStateOf(prefs.art)
+        private set
     var iconStyle by mutableStateOf(prefs.iconStyle)
         private set
     var iconShape by mutableStateOf(prefs.iconShape)
@@ -84,6 +99,13 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     var homeSignal by mutableIntStateOf(0)
     private var pinsVersion by mutableIntStateOf(0)
     private var lastWeatherAt = 0L
+    private var lastNewsAt = 0L
+    private var askedForFix = false
+
+    /** After the screen has been off, greet you with the cover screen (if you turned it on). */
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) { if (coverStyle != "OFF") showCover = true }
+    }
 
     private val packageReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) { refreshApps() }
@@ -91,7 +113,9 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         Sys.theme = Themes.byId(prefs.themeId)
+        Sys.iconSize = prefs.iconSize
         refreshApps()
+        refreshNews()
         refreshDay()
         refreshWeather()
         refreshAgenda()
@@ -105,10 +129,12 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             addDataScheme("package")
         }
         ContextCompat.registerReceiver(app, packageReceiver, filter, ContextCompat.RECEIVER_EXPORTED)
+        ContextCompat.registerReceiver(app, screenReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
     override fun onCleared() {
         runCatching { getApplication<Application>().unregisterReceiver(packageReceiver) }
+        runCatching { getApplication<Application>().unregisterReceiver(screenReceiver) }
     }
 
     fun refreshApps() {
@@ -144,7 +170,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun cycleWallpaperMode() {
-        val modes = listOf("SYSTEM", "PAGES", "SLIDESHOW", "HIDDEN")
+        val modes = listOf("SYSTEM", "THEME", "PAGES", "SLIDESHOW", "HIDDEN")
         wallpaperMode = modes[(modes.indexOf(wallpaperMode) + 1) % modes.size]
         prefs.wallpaperMode = wallpaperMode
     }
@@ -190,14 +216,69 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         prefs.hiddenWidgets = hidden
     }
 
-    fun refreshWeather() {
+    /** Weather for wherever the phone is (town level), falling back to the last known place. */
+    fun refreshWeather(force: Boolean = false) {
+        val ctx = getApplication<Application>()
+        locationAllowed = Locator.allowed(ctx)
         val now = System.currentTimeMillis()
-        if (now - lastWeatherAt < 30 * 60_000L) return
+        if (!force && now - lastWeatherAt < 30 * 60_000L) return
         lastWeatherAt = now
         viewModelScope.launch {
-            val w = withContext(Dispatchers.IO) { WeatherApi.fetch() }
-            if (w != null) weather = w else lastWeatherAt = 0L
+            val (w, place) = withContext(Dispatchers.IO) {
+                val fix = Locator.lastKnown(ctx)
+                val lat = fix?.first ?: prefs.lastLat
+                val lon = fix?.second ?: prefs.lastLon
+                val place = if (fix != null) Locator.placeName(ctx, lat, lon) ?: prefs.lastPlace else prefs.lastPlace
+                if (fix != null) { prefs.lastLat = lat; prefs.lastLon = lon; prefs.lastPlace = place }
+                WeatherApi.fetch(lat, lon) to place
+            }
+            if (w != null) { weather = w; weatherPlace = place } else lastWeatherAt = 0L
         }
+        if (locationAllowed && !askedForFix) {
+            askedForFix = true
+            Locator.requestFresh(ctx) { refreshWeather(force = true) }
+        }
+    }
+
+    fun refreshNews(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastNewsAt < 30 * 60_000L) return
+        lastNewsAt = now
+        val path = NewsApi.topics[newsTopic % NewsApi.topics.size].second
+        viewModelScope.launch {
+            val list = withContext(Dispatchers.IO) { NewsApi.fetch(path) }
+            if (list.isNotEmpty()) news = list else lastNewsAt = 0L
+        }
+    }
+
+    fun cycleNewsTopic() {
+        newsTopic = (newsTopic + 1) % NewsApi.topics.size
+        prefs.newsTopic = newsTopic
+        news = emptyList()
+        refreshNews(force = true)
+    }
+
+    fun cycleCity2() {
+        val zones = listOf("Africa/Lagos", "Europe/London", "Europe/Lisbon", "America/New_York", "Asia/Dubai", "Asia/Tokyo")
+        city2 = zones[(zones.indexOf(city2) + 1) % zones.size]
+        prefs.city2 = city2
+    }
+
+    fun cycleIconSize() {
+        val sizes = listOf(48, 56, 64, 72)
+        Sys.iconSize = sizes[(sizes.indexOf(Sys.iconSize) + 1) % sizes.size]
+        prefs.iconSize = Sys.iconSize
+    }
+
+    fun cycleArt() {
+        art = if (art >= 3) -1 else art + 1
+        prefs.art = art
+    }
+
+    fun cycleCover() {
+        val styles = listOf("OFF", "CLOCK", "STATUS", "FOCUS")
+        coverStyle = styles[(styles.indexOf(coverStyle) + 1) % styles.size]
+        prefs.coverStyle = coverStyle
     }
 
     fun refreshAgenda() {
@@ -233,6 +314,10 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         val t = tasks.getOrNull(index) ?: return
         saveTasks(tasks.toMutableList().also { it[index] = t.copy(done = !t.done) })
         if (!t.done) gainXp(5, "Task done: ${t.text}")
+    }
+
+    fun removeTask(index: Int) {
+        if (index in tasks.indices) saveTasks(tasks.filterIndexed { i, _ -> i != index })
     }
 
     fun clearDoneTasks() = saveTasks(tasks.filter { !it.done })

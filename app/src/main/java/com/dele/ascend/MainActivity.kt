@@ -24,6 +24,9 @@ class MainActivity : ComponentActivity() {
     private val calendarRequest =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { vm.refreshAgenda() }
 
+    private val locationRequest =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { vm.refreshWeather(force = true) }
+
     private val imagePicker =
         registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> vm.setWallpaperImages(uris) }
 
@@ -37,6 +40,7 @@ class MainActivity : ComponentActivity() {
             systemWallpaper = {
                 runCatching { startActivity(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), "Set wallpaper")) }
             },
+            requestLocation = { runCatching { locationRequest.launch(Manifest.permission.ACCESS_COARSE_LOCATION) } },
         )
         setContent { AscendApp(vm, actions) }
     }
@@ -52,6 +56,7 @@ class MainActivity : ComponentActivity() {
         vm.refreshDay()
         vm.refreshWeather()
         vm.refreshAgenda()
+        vm.refreshNews()
         vm.isDefaultHome = isDefaultHome()
     }
 

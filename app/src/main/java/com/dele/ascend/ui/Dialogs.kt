@@ -70,7 +70,7 @@ fun FolderDialog(folder: String, vm: LauncherViewModel, onLong: (AppEntry) -> Un
         text = {
             Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
                 if (apps.isEmpty()) Text("This folder is empty. Tap “Add or remove apps”.", color = Sys.Dim, fontSize = 14.sp)
-                AppGrid(apps, onClick = { vm.launch(it); onDismiss() }, onLong = onLong)
+                AppGrid(apps, onClick = { vm.launch(it); onDismiss() }, onLong = onLong, size = minOf(Sys.iconSize, 56), cols = 4)
                 Spacer(Modifier.height(6.dp))
                 ActionLine("Add or remove apps", color = Sys.Cyan) { onAddApps() }
                 if (custom) ActionLine("Delete this folder", color = Sys.Warn) { vm.deleteFolder(folder); onDismiss() }
@@ -174,6 +174,7 @@ private fun ThemeRow(t: AscendTheme, vm: LauncherViewModel) {
 @Composable
 fun ControlDialog(vm: LauncherViewModel, actions: HostActions, onEditName: () -> Unit, onDismiss: () -> Unit) {
     val wallpaperLabel = when (vm.wallpaperMode) {
+        "THEME" -> "Theme artwork"
         "PAGES" -> "My images, one per page"
         "SLIDESHOW" -> "My images, slideshow"
         "HIDDEN" -> "Hidden (plain theme colour)"
@@ -188,11 +189,19 @@ fun ControlDialog(vm: LauncherViewModel, actions: HostActions, onEditName: () ->
                 Caption("Icons")
                 ActionLine("Style: ${vm.iconStyle.lowercase().replaceFirstChar { it.uppercase() }}  ›") { vm.cycleIconStyle() }
                 ActionLine("Shape: ${vm.iconShape.lowercase().replaceFirstChar { it.uppercase() }}  ›") { vm.cycleIconShape() }
+                ActionLine("Size: ${when (Sys.iconSize) { 48 -> "Small"; 64 -> "Large"; 72 -> "Extra large"; else -> "Medium" }}  ›") { vm.cycleIconSize() }
 
                 Caption("Wallpaper")
                 ActionLine("$wallpaperLabel  ›") { vm.cycleWallpaperMode() }
+                if (vm.wallpaperMode == "THEME") {
+                    ActionLine("Artwork: ${ART_NAMES.getOrNull(vm.art) ?: "Theme default"}  ›") { vm.cycleArt() }
+                }
                 ActionLine("Choose my images (${vm.wallpapers.size} selected)") { actions.pickImages() }
                 ActionLine("Change phone wallpaper") { actions.systemWallpaper() }
+
+                Caption("Cover screen (shown after the screen was off)")
+                ActionLine("${COVER_STYLES.firstOrNull { it.first == vm.coverStyle }?.second ?: "Off"}  ›") { vm.cycleCover() }
+                ActionLine("Preview cover screen") { vm.showCover = true; onDismiss() }
 
                 Caption("Professional themes")
                 Themes.all.filter { it.pro }.forEach { ThemeRow(it, vm) }

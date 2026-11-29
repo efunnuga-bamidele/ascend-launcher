@@ -255,7 +255,7 @@ class AppRepository(private val context: Context) {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         @Suppress("DEPRECATION")
         val infos = pm.queryIntentActivities(intent, 0)
-        val px = (60 * context.resources.displayMetrics.density).toInt()
+        val px = (72 * context.resources.displayMetrics.density).toInt()
 
         return infos.asSequence()
             .filter { it.activityInfo.packageName != context.packageName }

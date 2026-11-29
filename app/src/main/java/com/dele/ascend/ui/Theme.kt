@@ -1,6 +1,7 @@
 package com.dele.ascend.ui
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
@@ -49,6 +50,18 @@ object Themes {
             listOf(g(0x4F7FB0, 0x2F5D8A), g(0xC99A55, 0x9C7030), g(0x5E9E8C, 0x3B7566), g(0xB5697A, 0x8A4455)), light = true, pro = true),
         AscendTheme("titanium", "Titanium", c(0xECEEF1), c(0xFFFFFF), c(0x3B5BDB), c(0x0CA678), c(0x15181D), c(0x646B75),
             listOf(g(0x5C7CFA, 0x3B5BDB), g(0x20C997, 0x0CA678), g(0xFF922B, 0xE8590C), g(0x868E96, 0x495057)), light = true, pro = true),
+        AscendTheme("aurora", "Aurora", c(0x07101C), c(0x10202E), c(0x5EEAD4), c(0xA78BFA), c(0xE8F6F5), c(0x8CA3AD),
+            listOf(g(0x5EEAD4, 0x2A9D8F), g(0xA78BFA, 0x6D4FD6), g(0x60A5FA, 0x2F6BD0), g(0xF0ABFC, 0xB45FCB)), pro = true),
+        AscendTheme("sunset", "Sunset", c(0x1A0F1E), c(0x2A1830), c(0xFF8A5C), c(0xF06292), c(0xFFF0EA), c(0xB79CA8),
+            listOf(g(0xFF9A6C, 0xE0603A), g(0xF06292, 0xB83A66), g(0xFFC46B, 0xD9902A), g(0x9C7BEA, 0x6A48C4)), pro = true),
+        AscendTheme("forest", "Forest", c(0x0B1410), c(0x15241C), c(0x7BC47F), c(0xE0C06A), c(0xEDF5EE), c(0x8FA396),
+            listOf(g(0x7BC47F, 0x3F8A4A), g(0xE0C06A, 0xAD8B36), g(0x5FB3A3, 0x2F7F72), g(0xC98B5E, 0x96603A)), pro = true),
+        AscendTheme("mocha", "Mocha", c(0x16110E), c(0x261D18), c(0xD9A066), c(0xA7C4A0), c(0xF5EDE6), c(0xA39488),
+            listOf(g(0xD9A066, 0xA66F3A), g(0xA7C4A0, 0x6E9468), g(0xC97F6B, 0x965040), g(0x8FA7C4, 0x5C7699)), pro = true),
+        AscendTheme("cobalt", "Cobalt", c(0x081226), c(0x0F1E3D), c(0x5B9BFF), c(0xC8DCFF), c(0xEEF4FF), c(0x8EA3C7),
+            listOf(g(0x5B9BFF, 0x2C62D6), g(0x7DD3FC, 0x2E90C8), g(0x818CF8, 0x4B52C9), g(0x34D399, 0x12916A)), pro = true),
+        AscendTheme("blossom", "Blossom", c(0xFBF1F3), c(0xFFFFFF), c(0xD6457A), c(0x7C5CD6), c(0x2A1820), c(0x7C6770),
+            listOf(g(0xF06292, 0xC2356B), g(0x9C7BEA, 0x6A48C4), g(0xFFA66B, 0xE06A2A), g(0x5EC4B8, 0x2A9488)), light = true, pro = true),
         // ── Sci-fi "System" ──
         AscendTheme("monarch", "MONARCH BLUE", c(0x02060F), c(0x0A1A36), c(0x4FC3FF), c(0x8B5CF6), c(0xE4F0FF), c(0x8CA6C8),
             listOf(g(0x5CCBFF, 0x1E5FD0), g(0xA78BFA, 0x5B2FD0), g(0x3DE6CE, 0x0E8F8A), g(0x7FB2FF, 0x2B4FB8))),
@@ -70,6 +83,11 @@ object Themes {
 /** The live palette. Everything on screen reads its colours and font from here. */
 object Sys {
     var theme by mutableStateOf(Themes.all[0])
+
+    /** Icon size in dp, chosen in settings. */
+    var iconSize by mutableIntStateOf(56)
+    /** Small icons fit five to a row. */
+    val columns: Int get() = if (iconSize <= 48) 5 else 4
 
     val Bg get() = theme.bg
     val Panel get() = theme.panel

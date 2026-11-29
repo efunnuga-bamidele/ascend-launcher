@@ -9,6 +9,9 @@
     <!-- Only used by the Agenda widget, and only after you tap to allow it -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
 
+    <!-- Town-level location for the weather widget, only after you tap to allow it -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
     <!-- See every app that has a launcher icon -->
     <queries>
         <intent>

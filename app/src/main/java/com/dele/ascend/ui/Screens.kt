@@ -1,6 +1,7 @@
 package com.dele.ascend.ui
 
 import android.app.Activity
+import android.app.SearchManager
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -79,6 +80,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 
 private const val PAGE_HOME = 0
 private const val PAGE_WORKSHOP = 1
@@ -110,7 +112,7 @@ fun AscendApp(vm: LauncherViewModel, actions: HostActions) {
         pager.animateScrollToPage(PAGE_HOME)
     }
     // Back never exits the launcher; it returns to the first page.
-    BackHandler(enabled = true) { if (pager.currentPage != PAGE_HOME) goTo(PAGE_HOME) }
+    BackHandler(enabled = !vm.showCover) { if (pager.currentPage != PAGE_HOME) goTo(PAGE_HOME) }
 
     // Dark status-bar icons on light themes, light icons otherwise.
     val activity = ctx as? Activity
@@ -124,12 +126,18 @@ fun AscendApp(vm: LauncherViewModel, actions: HostActions) {
         }
     }
 
-    val scrim = if (vm.wallpaperMode == "HIDDEN") 1f else if (Sys.theme.light) 0.66f else 0.45f
+    val scrim = when {
+        vm.wallpaperMode == "HIDDEN" -> 1f
+        vm.wallpaperMode == "THEME" -> 0.22f
+        Sys.theme.light -> 0.66f
+        else -> 0.45f
+    }
     Box(Modifier.fillMaxSize()) {
         WallpaperLayer(vm, pager.currentPage)
         Box(Modifier.fillMaxSize().background(Sys.Bg.copy(alpha = scrim)))
         Backdrop()
-        Column(Modifier.fillMaxSize().systemBarsPadding()) {
+        if (vm.showCover) CoverScreen(vm)
+        else Column(Modifier.fillMaxSize().systemBarsPadding()) {
             HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
                 when (page) {
                     PAGE_HOME -> HomePage(vm, actions, onLong = { selected = it }, onControl = { showControl = true },
@@ -184,6 +192,7 @@ fun AscendApp(vm: LauncherViewModel, actions: HostActions) {
 private fun WallpaperLayer(vm: LauncherViewModel, page: Int) {
     val images = vm.wallpapers
     val mode = vm.wallpaperMode
+    if (mode == "THEME") { ThemeArt(vm.art); return }
     if (images.isEmpty() || (mode != "PAGES" && mode != "SLIDESHOW")) return
     if (mode == "SLIDESHOW") {
         LaunchedEffect(Unit) { while (true) { delay(45_000); vm.slide++ } }
@@ -206,7 +215,7 @@ private fun Dock(vm: LauncherViewModel, onLong: (AppEntry) -> Unit) {
     ) {
         dock.forEach { app ->
             AppTile(app, onClick = { vm.launch(app) }, onLongClick = { onLong(app) },
-                modifier = Modifier.weight(1f), showLabel = false)
+                modifier = Modifier.weight(1f), showLabel = false, size = minOf(Sys.iconSize, 58))
         }
     }
 }
@@ -235,6 +244,14 @@ private fun HomePage(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).then(pagePadding),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        val greeting = when (now.hour) { in 5..11 -> "Good morning"; in 12..17 -> "Good afternoon"; else -> "Good evening" }
+        Column(Modifier.padding(horizontal = 4.dp)) {
+            Text("$greeting, ${vm.playerName.lowercase().replaceFirstChar { it.uppercase() }}", color = Sys.Text,
+                fontFamily = Sys.Mono, fontSize = 22.sp, fontWeight = FontWeight.Bold, style = labelStyle())
+            Text(now.format(DateTimeFormatter.ofPattern("EEEE d MMMM")), color = Sys.Dim, fontFamily = Sys.Mono,
+                fontSize = 13.sp, style = labelStyle())
+        }
+
         if (!vm.isDefaultHome) {
             Banner("Make ASCEND your home screen", "Tap here. It will then start on every reboot.", Sys.Warn, actions.requestHome)
         }
@@ -246,12 +263,13 @@ private fun HomePage(
             }
         }
 
-        if ("clock" !in hidden) ClockWidget(vm, now)
+        if ("clock" !in hidden) ClockWidget(vm, now, actions)
 
         val quick = vm.quickRow(mode)
         if (quick.isNotEmpty()) AppGrid(quick, onClick = { vm.launch(it) }, onLong = onLong)
 
         if ("agenda" !in hidden) AgendaWidget(vm, actions)
+        if ("news" !in hidden) NewsWidget(vm)
         if ("tasks" !in hidden) TasksWidget(vm, onAdd = { onAsk("task") })
         if ("focus" !in hidden) FocusWidget(vm)
         if ("travel" !in hidden) TravelWidget(vm, onWhereTo = { onAsk("whereto") }, onAddPlace = { onAsk("place") }, onManage = onManagePlaces)
@@ -386,6 +404,7 @@ private fun SearchPage(
     onLong: (AppEntry) -> Unit,
 ) {
     var folder by remember { mutableStateOf<String?>(null) }
+    val ctx = LocalContext.current
     val focus = LocalFocusManager.current
     val requester = remember { FocusRequester() }
     val results = remember(vm.apps, query, folder) { vm.search(query, folder) }
@@ -430,7 +449,15 @@ private fun SearchPage(
         }
         Spacer(Modifier.height(8.dp))
 
-        LazyVerticalGrid(columns = GridCells.Fixed(4), modifier = Modifier.weight(1f)) {
+        if (query.isNotBlank()) {
+            ActionLine("Search the web for “${query.trim()}”", color = Sys.Cyan) {
+                runCatching {
+                    ctx.startActivity(Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, query.trim())
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            }
+        }
+        LazyVerticalGrid(columns = GridCells.Fixed(Sys.columns), modifier = Modifier.weight(1f)) {
             items(results, key = { it.key }) { app ->
                 AppTile(app, onClick = { open(app) }, onLongClick = { onLong(app) })
             }

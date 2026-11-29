@@ -33,7 +33,7 @@ import androidx.compose.ui.unit.sp
 import com.dele.ascend.LauncherViewModel
 import com.dele.ascend.Leveling
 import com.dele.ascend.MAPS_PACKAGE
-import com.dele.ascend.WeatherApi
+import com.dele.ascend.NewsApi
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -42,8 +42,9 @@ import java.time.format.DateTimeFormatter
 
 /** Widget ids and the names shown in the Control Panel. Order here is the order on screen. */
 val WIDGETS = listOf(
-    "clock" to "World clock & weather",
+    "clock" to "Time & weather",
     "agenda" to "Agenda",
+    "news" to "News headlines",
     "tasks" to "Today's tasks",
     "focus" to "Focus timer",
     "travel" to "Travel",
@@ -77,30 +78,78 @@ private fun ClockColumn(city: String, time: ZonedDateTime, modifier: Modifier = 
 }
 
 @Composable
-fun ClockWidget(vm: LauncherViewModel, now: LocalDateTime) {
-    val london = remember(now) { ZonedDateTime.now(ZoneId.of("Europe/London")) }
-    val lagos = remember(now) { ZonedDateTime.now(ZoneId.of("Africa/Lagos")) }
+private fun Fact(label: String, value: String) {
+    Column {
+        Text(label, color = Sys.Dim, fontFamily = Sys.Mono, fontSize = 10.sp)
+        Text(value, color = Sys.Text, fontFamily = Sys.Mono, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** Local time and weather for where you are, plus a second city (tap it to change). */
+@Composable
+fun ClockWidget(vm: LauncherViewModel, now: LocalDateTime, actions: HostActions) {
+    val here = remember(now) { ZonedDateTime.now() }
+    val there = remember(now, vm.city2) {
+        runCatching { ZonedDateTime.now(ZoneId.of(vm.city2)) }.getOrDefault(ZonedDateTime.now())
+    }
     val w = vm.weather
-    SystemPanel("World clock", trailing = if (w != null) "${w.temp}°  ${w.label}" else null) {
+    SystemPanel("Time & weather", trailing = if (w != null) "${w.temp}°  ${w.label}" else null) {
         Row {
-            ClockColumn("London", london, Modifier.weight(1f))
-            ClockColumn("Lagos", lagos, Modifier.weight(1f))
+            ClockColumn(vm.weatherPlace, here, Modifier.weight(1f))
+            ClockColumn(vm.city2.substringAfterLast('/').replace('_', ' ') + "  ›", there,
+                Modifier.weight(1f).clickable { vm.cycleCity2() })
         }
         if (w != null) {
-            Spacer(Modifier.height(10.dp))
-            Text("${WeatherApi.PLACE}  ·  high ${w.high}°  ·  low ${w.low}°", color = Sys.Dim, fontFamily = Sys.Mono, fontSize = 12.sp)
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Fact("Feels like", "${w.feels}°")
+                Fact("High / low", "${w.high}° / ${w.low}°")
+                Fact("Rain today", "${w.rainChance}%")
+                Fact("Wind", "${w.wind} mph")
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Fact("Humidity", "${w.humidity}%")
+                Fact("UV index", "${w.uv}")
+                Fact("Sunrise", w.sunrise)
+                Fact("Sunset", w.sunset)
+            }
             if (w.hours.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(12.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    w.hours.forEach { (hour, temp) ->
+                    w.hours.forEach { h ->
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("$temp°", color = Sys.Text, fontFamily = Sys.Mono, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                            Text(hour, color = Sys.Dim, fontFamily = Sys.Mono, fontSize = 10.sp)
+                            Text("${h.temp}°", color = Sys.Text, fontFamily = Sys.Mono, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Text("${h.rain}%", color = if (h.rain >= 40) Sys.Cyan else Sys.Dim, fontFamily = Sys.Mono, fontSize = 10.sp)
+                            Text(h.time, color = Sys.Dim, fontFamily = Sys.Mono, fontSize = 10.sp)
                         }
                     }
                 }
+                Text("Next hours: temperature, chance of rain", color = Sys.Dim, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
             }
         }
+        if (!vm.locationAllowed) {
+            Text("Tap to use your current location for time and weather.", color = Sys.Cyan, fontSize = 13.sp,
+                modifier = Modifier.fillMaxWidth().clickable { actions.requestLocation() }.padding(top = 10.dp))
+        }
+    }
+}
+
+@Composable
+fun NewsWidget(vm: LauncherViewModel) {
+    val ctx = LocalContext.current
+    val topic = NewsApi.topics[vm.newsTopic % NewsApi.topics.size].first
+    SystemPanel("News · $topic", trailing = "Change", onTrailing = { vm.cycleNewsTopic() }) {
+        if (vm.news.isEmpty()) Text("Loading headlines…", color = Sys.Dim, fontSize = 14.sp)
+        vm.news.forEachIndexed { i, h ->
+            Row(Modifier.fillMaxWidth().clickable { startSafely(ctx, Intent(Intent.ACTION_VIEW, Uri.parse(h.link))) }.padding(vertical = 6.dp)) {
+                Text("${i + 1}", color = Sys.Cyan, fontFamily = Sys.Mono, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.width(22.dp))
+                Text(h.title, color = Sys.Text, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Text("Headlines from BBC News. Tap one to read the full story.", color = Sys.Dim, fontSize = 11.sp,
+            modifier = Modifier.padding(top = 4.dp))
     }
 }
 
@@ -135,7 +184,10 @@ fun TasksWidget(vm: LauncherViewModel, onAdd: () -> Unit) {
                 Text(if (t.done) "●" else "○", color = if (t.done) Sys.Ok else Sys.Cyan, fontSize = 16.sp)
                 Spacer(Modifier.width(10.dp))
                 Text(t.text, color = if (t.done) Sys.Dim else Sys.Text, fontSize = 14.sp,
-                    textDecoration = if (t.done) TextDecoration.LineThrough else TextDecoration.None)
+                    textDecoration = if (t.done) TextDecoration.LineThrough else TextDecoration.None,
+                    modifier = Modifier.weight(1f))
+                Text("✕", color = Sys.Dim, fontSize = 16.sp,
+                    modifier = Modifier.clickable { vm.removeTask(i) }.padding(horizontal = 10.dp, vertical = 2.dp))
             }
         }
         if (done > 0) {

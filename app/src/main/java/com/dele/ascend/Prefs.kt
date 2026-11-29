@@ -62,6 +62,43 @@ class Prefs(context: Context) {
         get() = lines("wallUris")
         set(v) = putLines("wallUris", v)
 
+    /** Icon size in dp: 48, 56, 64 or 72. */
+    var iconSize: Int
+        get() = sp.getInt("iconSize", 56)
+        set(v) = sp.edit().putInt("iconSize", v).apply()
+
+    /** Built-in wallpaper design, or -1 to use the theme's own default. */
+    var art: Int
+        get() = sp.getInt("art", -1)
+        set(v) = sp.edit().putInt("art", v).apply()
+
+    /** OFF, CLOCK, STATUS or FOCUS */
+    var coverStyle: String
+        get() = str("cover", "OFF")
+        set(v) = put("cover", v)
+
+    /** Time zone of the second clock. */
+    var city2: String
+        get() = str("city2", "Africa/Lagos")
+        set(v) = put("city2", v)
+
+    var newsTopic: Int
+        get() = sp.getInt("newsTopic", 0)
+        set(v) = sp.edit().putInt("newsTopic", v).apply()
+
+    // Last place the phone was seen, so weather still works before a new fix arrives.
+    var lastLat: Double
+        get() = str("lat", "").toDoubleOrNull() ?: WeatherApi.DEFAULT_LAT
+        set(v) = put("lat", v.toString())
+
+    var lastLon: Double
+        get() = str("lon", "").toDoubleOrNull() ?: WeatherApi.DEFAULT_LON
+        set(v) = put("lon", v.toString())
+
+    var lastPlace: String
+        get() = str("place", WeatherApi.DEFAULT_PLACE)
+        set(v) = put("place", v)
+
     var hiddenWidgets: Set<String>
         get() = lines("hiddenWidgets").toSet()
         set(v) = putLines("hiddenWidgets", v.toList())
