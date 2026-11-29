@@ -78,6 +78,16 @@ import com.dele.ascend.Leveling
 import com.dele.ascend.Mode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.key
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import com.dele.ascend.ScreenLock
+import kotlin.math.absoluteValue
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -101,18 +111,19 @@ fun AscendApp(vm: LauncherViewModel, actions: HostActions) {
     var pickFor by remember { mutableStateOf<String?>(null) }
     var showControl by remember { mutableStateOf(false) }
     var managePlaces by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf<String?>(null) }
     var ask by remember { mutableStateOf("") } // which text dialog is open: name, task, place, whereto, folder
     var wantSearch by remember { mutableStateOf(false) }
     val goTo: (Int) -> Unit = { p -> scope.launch { pager.animateScrollToPage(p) } }
 
     // Pressing Home always brings you back to the first page with everything closed.
     LaunchedEffect(vm.homeSignal) {
-        query = ""; selected = null; folder = null; pickFor = null; showControl = false; managePlaces = false; ask = ""
+        query = ""; selected = null; folder = null; pickFor = null; showControl = false; managePlaces = false; ask = ""; renaming = null
         if (vm.homeSignal > 0) vm.slide++
         pager.animateScrollToPage(PAGE_HOME)
     }
     // Back never exits the launcher; it returns to the first page.
-    BackHandler(enabled = !vm.showCover) { if (pager.currentPage != PAGE_HOME) goTo(PAGE_HOME) }
+    BackHandler(enabled = !vm.showCover && !showControl) { if (pager.currentPage != PAGE_HOME) goTo(PAGE_HOME) }
 
     // Dark status-bar icons on light themes, light icons otherwise.
     val activity = ctx as? Activity
@@ -132,13 +143,15 @@ fun AscendApp(vm: LauncherViewModel, actions: HostActions) {
         Sys.theme.light -> 0.66f
         else -> 0.45f
     }
+    ProvideTextStyle(LocalTextStyle.current.copy(fontFamily = Sys.Body)) {
     Box(Modifier.fillMaxSize()) {
         WallpaperLayer(vm, pager.currentPage)
         Box(Modifier.fillMaxSize().background(Sys.Bg.copy(alpha = scrim)))
         Backdrop()
         if (vm.showCover) CoverScreen(vm)
         else Column(Modifier.fillMaxSize().systemBarsPadding()) {
-            HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth()) { page ->
+            HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth(), beyondViewportPageCount = 1) { page ->
+                Box(Modifier.fillMaxSize().pageTransition(pager, page, vm.transition)) {
                 when (page) {
                     PAGE_HOME -> HomePage(vm, actions, onLong = { selected = it }, onControl = { showControl = true },
                         onAsk = { ask = it }, onManagePlaces = { managePlaces = true }, onSystem = { goTo(PAGE_SYSTEM) })
@@ -147,6 +160,7 @@ fun AscendApp(vm: LauncherViewModel, actions: HostActions) {
                     PAGE_SYSTEM -> SystemPage(vm, onControl = { showControl = true }, onEditName = { ask = "name" })
                     else -> SearchPage(vm, query, { query = it }, visible = pager.currentPage == PAGE_SEARCH,
                         wantFocus = wantSearch, onFocused = { wantSearch = false }, onLong = { selected = it })
+                }
                 }
             }
             // Page dots + search pill
@@ -162,15 +176,22 @@ fun AscendApp(vm: LauncherViewModel, actions: HostActions) {
             }
             Dock(vm, onLong = { selected = it })
         }
+        if (showControl) SettingsScreen(vm, actions, onEditName = { ask = "name" }, onClose = { showControl = false })
         SystemToast(vm)
+    }
     }
 
     folder?.let { f ->
-        FolderDialog(f, vm, onLong = { selected = it }, onAddApps = { pickFor = f }, onDismiss = { folder = null })
+        FolderDialog(f, vm, onLong = { selected = it }, onAddApps = { pickFor = f }, onRename = { renaming = f }, onDismiss = { folder = null })
     }
     pickFor?.let { f -> AppPickerDialog(f, vm) { pickFor = null } }
     selected?.let { AppActionsDialog(it, vm) { selected = null } }
-    if (showControl) ControlDialog(vm, actions, onEditName = { ask = "name" }, onDismiss = { showControl = false })
+    renaming?.let { f ->
+        InputDialog("Rename folder", listOf("Folder name"), listOf(vm.folderName(f)), onDone = {
+            if (!vm.renameFolder(f, it[0])) vm.systemMessage = "That name is empty or already used."
+            renaming = null
+        }) { renaming = null }
+    }
     if (managePlaces) PlacesDialog(vm) { managePlaces = false }
     when (ask) {
         "name" -> InputDialog("Player name", listOf("Name"), listOf(vm.playerName), { vm.rename(it[0]); ask = "" }) { ask = "" }
@@ -178,7 +199,15 @@ fun AscendApp(vm: LauncherViewModel, actions: HostActions) {
         "place" -> InputDialog("Save a place", listOf("Name (e.g. Depot)", "Address or postcode"),
             onDone = { vm.addPlace(it[0], it[1]); ask = "" }) { ask = "" }
         "whereto" -> InputDialog("Where to?", listOf("Place, address or postcode"),
-            onDone = { if (it[0].isNotBlank()) navigateTo(ctx, it[0]); ask = "" }) { ask = "" }
+            onDone = { if (it[0].isNotBlank()) { vm.addRecent(it[0]); navigateTo(ctx, it[0], vm.travelMode) }; ask = "" }) { ask = "" }
+        "alarm" -> InputDialog("New alarm", listOf("Time, e.g. 06:15", "Label (optional)"), onDone = {
+            val parts = it[0].trim().replace('.', ':').split(':')
+            val h = parts.getOrNull(0)?.toIntOrNull()
+            val m = parts.getOrNull(1)?.toIntOrNull() ?: 0
+            if (h != null && h in 0..23 && m in 0..59) { setAlarm(ctx, h, m, it[1].ifBlank { "ASCEND" }); vm.systemMessage = "Alarm set for %02d:%02d".format(h, m) }
+            else vm.systemMessage = "Please type a time like 06:15"
+            ask = ""
+        }) { ask = "" }
         "folder" -> InputDialog("New folder", listOf("Folder name"), onDone = {
             val name = it[0].trim()
             if (vm.addFolder(name)) { pickFor = name.take(24) } else vm.systemMessage = "That folder name is empty or already used."
@@ -213,10 +242,8 @@ private fun Dock(vm: LauncherViewModel, onLong: (AppEntry) -> Unit) {
             .background(Sys.Panel.copy(alpha = 0.6f)).border(1.dp, Sys.Text.copy(alpha = 0.12f), shape)
             .padding(horizontal = 6.dp, vertical = 2.dp),
     ) {
-        dock.forEach { app ->
-            AppTile(app, onClick = { vm.launch(app) }, onLongClick = { onLong(app) },
-                modifier = Modifier.weight(1f), showLabel = false, size = minOf(Sys.iconSize, 58))
-        }
+        AppGrid(dock, onClick = { vm.launch(it) }, onLong = onLong, size = minOf(Sys.iconSize, 58), cols = dock.size,
+            showLabel = false, onMove = { from, to -> vm.move("dock", dock, from, to) })
     }
 }
 
@@ -240,9 +267,12 @@ private fun HomePage(
     val mode = vm.currentMode(now)
     val hidden = vm.hidden
 
+    val lockOnDoubleTap = vm.doubleTapLock
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).then(pagePadding),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        Modifier.fillMaxSize()
+            .pointerInput(lockOnDoubleTap) { if (lockOnDoubleTap) detectTapGestures(onDoubleTap = { ScreenLock.lockOrAsk(ctx) }) }
+            .verticalScroll(rememberScrollState()).then(pagePadding),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         val greeting = when (now.hour) { in 5..11 -> "Good morning"; in 12..17 -> "Good afternoon"; else -> "Good evening" }
         Column(Modifier.padding(horizontal = 4.dp)) {
@@ -263,18 +293,30 @@ private fun HomePage(
             }
         }
 
-        if ("clock" !in hidden) ClockWidget(vm, now, actions)
+        val quick = vm.homeApps(mode)
+        if (quick.isNotEmpty()) {
+            AppGrid(quick, onClick = { vm.launch(it) }, onLong = onLong,
+                onMove = { from, to -> vm.move("home_${mode.name}", quick, from, to) })
+        }
 
-        val quick = vm.quickRow(mode)
-        if (quick.isNotEmpty()) AppGrid(quick, onClick = { vm.launch(it) }, onLong = onLong)
-
-        if ("agenda" !in hidden) AgendaWidget(vm, actions)
-        if ("news" !in hidden) NewsWidget(vm)
-        if ("tasks" !in hidden) TasksWidget(vm, onAdd = { onAsk("task") })
-        if ("focus" !in hidden) FocusWidget(vm)
-        if ("travel" !in hidden) TravelWidget(vm, onWhereTo = { onAsk("whereto") }, onAddPlace = { onAsk("place") }, onManage = onManagePlaces)
-        if ("level" !in hidden) LevelWidget(vm, onOpen = onSystem)
-        if ("monitor" !in hidden) MonitorWidget(vm, now)
+        vm.widgetOrder(WIDGETS.map { it.first }).filter { it !in hidden }.forEachIndexed { i, id ->
+            key(id) {
+                Appear(delayMs = 60 * i) {
+                    when (id) {
+                        "clock" -> ClockWidget(vm, now, onNewAlarm = { onAsk("alarm") })
+                        "weather" -> WeatherWidget(vm, actions)
+                        "alerts" -> AlertsWidget(vm, now)
+                        "navigate" -> NavigateWidget(vm, onWhereTo = { onAsk("whereto") }, onAddPlace = { onAsk("place") }, onManage = onManagePlaces)
+                        "agenda" -> AgendaWidget(vm, actions)
+                        "tasks" -> TasksWidget(vm, onAdd = { onAsk("task") })
+                        "focus" -> FocusWidget(vm)
+                        "news" -> NewsWidget(vm)
+                        "level" -> LevelWidget(vm, onOpen = onSystem)
+                        "monitor" -> MonitorWidget(vm, now)
+                    }
+                }
+            }
+        }
 
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip("Mode: ${mode.name.lowercase()}${if (vm.modeOverride == "AUTO") " (auto)" else ""}", highlight = true) { vm.cycleMode() }
@@ -319,8 +361,10 @@ private fun FoldersPage(vm: LauncherViewModel, onLong: (AppEntry) -> Unit, onFol
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).then(pagePadding),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        SectionTitle(if (mode == Mode.WORK) "Work loadout" else "Home loadout", trailing = "long-press an app for options")
-        AppGrid(vm.loadout(mode), onClick = { vm.launch(it) }, onLong = onLong)
+        SectionTitle(if (mode == Mode.WORK) "Work loadout" else "Home loadout", trailing = "hold & drag to move")
+        val loadout = vm.ordered("loadout_${mode.name}", vm.loadout(mode))
+        AppGrid(loadout, onClick = { vm.launch(it) }, onLong = onLong,
+            onMove = { from, to -> vm.move("loadout_${mode.name}", loadout, from, to) })
 
         val folders = vm.folders()
         SectionTitle("Folders", trailing = "${vm.apps.size} apps")
@@ -329,7 +373,7 @@ private fun FoldersPage(vm: LauncherViewModel, onLong: (AppEntry) -> Unit, onFol
         tiles.chunked(4).forEach { row ->
             Row(Modifier.fillMaxWidth()) {
                 row.forEach { (name, list) ->
-                    FolderTile(name, list, onClick = { if (list == null) onNewFolder() else onFolder(name) }, modifier = Modifier.weight(1f))
+                    FolderTile(if (list == null) name else vm.folderName(name), list, onClick = { if (list == null) onNewFolder() else onFolder(name) }, modifier = Modifier.weight(1f))
                 }
                 repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
             }
@@ -444,7 +488,7 @@ private fun SearchPage(
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Chip("All", highlight = folder == null) { folder = null }
             vm.folders().forEach { (name, list) ->
-                if (list.isNotEmpty()) Chip("$name ${list.size}", highlight = folder == name) { folder = name }
+                if (list.isNotEmpty()) Chip("${vm.folderName(name)} ${list.size}", highlight = folder == name) { folder = name }
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -479,5 +523,31 @@ private fun BoxScope.SystemToast(vm: LauncherViewModel) {
         modifier = Modifier.align(Alignment.TopCenter).systemBarsPadding().padding(16.dp),
     ) {
         SystemPanel(if (Sys.theme.pro) "Ascend" else "SYSTEM") { Text(shown, color = Sys.Text, fontFamily = Sys.Mono, fontSize = 13.sp) }
+    }
+}
+
+/** Moves each page as you swipe, in the style chosen in settings. */
+@OptIn(ExperimentalFoundationApi::class)
+private fun Modifier.pageTransition(pager: PagerState, page: Int, style: String): Modifier = graphicsLayer {
+    val offset = (pager.currentPage - page) + pager.currentPageOffsetFraction
+    val o = offset.coerceIn(-1f, 1f)
+    val a = o.absoluteValue
+    when (style) {
+        "FADE" -> { alpha = 1f - a; translationX = o * size.width }
+        "DEPTH" -> {
+            val scale = 1f - 0.12f * a
+            scaleX = scale; scaleY = scale; alpha = 1f - 0.5f * a
+        }
+        "CUBE" -> {
+            cameraDistance = 12f * density
+            transformOrigin = TransformOrigin(if (o > 0f) 1f else 0f, 0.5f)
+            rotationY = -45f * o
+        }
+        "ZOOM" -> {
+            val scale = 1f + 0.18f * a
+            scaleX = scale; scaleY = scale; alpha = 1f - a
+            translationX = o * size.width
+        }
+        else -> Unit
     }
 }

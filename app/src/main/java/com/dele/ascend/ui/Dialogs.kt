@@ -60,17 +60,28 @@ private fun CloseButton(label: String, onClick: () -> Unit) {
 }
 
 @Composable
-fun FolderDialog(folder: String, vm: LauncherViewModel, onLong: (AppEntry) -> Unit, onAddApps: () -> Unit, onDismiss: () -> Unit) {
-    val apps = vm.appsIn(folder)
+fun FolderDialog(folder: String, vm: LauncherViewModel, onLong: (AppEntry) -> Unit, onAddApps: () -> Unit, onRename: () -> Unit, onDismiss: () -> Unit) {
+    val apps = vm.ordered("folder_$folder", vm.appsIn(folder))
     val custom = folder in vm.customFolders
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Sys.Panel,
-        title = { DialogTitle(folder) },
+        shape = RoundedCornerShape(28.dp),
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { DialogTitle(vm.folderName(folder)) }
+                Text("✎ Rename", color = Sys.Cyan, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Sys.Cyan.copy(alpha = 0.12f))
+                        .clickable { onRename() }.padding(horizontal = 12.dp, vertical = 6.dp))
+            }
+        },
         text = {
-            Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
+            Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
                 if (apps.isEmpty()) Text("This folder is empty. Tap “Add or remove apps”.", color = Sys.Dim, fontSize = 14.sp)
-                AppGrid(apps, onClick = { vm.launch(it); onDismiss() }, onLong = onLong, size = minOf(Sys.iconSize, 56), cols = 4)
+                else Text("Hold and drag an app to move it.", color = Sys.Dim, fontSize = 12.sp)
+                Spacer(Modifier.height(6.dp))
+                AppGrid(apps, onClick = { vm.launch(it); onDismiss() }, onLong = onLong, size = minOf(Sys.iconSize, 56), cols = 4,
+                    onMove = { from, to -> vm.move("folder_$folder", apps, from, to) })
                 Spacer(Modifier.height(6.dp))
                 ActionLine("Add or remove apps", color = Sys.Cyan) { onAddApps() }
                 if (custom) ActionLine("Delete this folder", color = Sys.Warn) { vm.deleteFolder(folder); onDismiss() }
@@ -86,7 +97,7 @@ fun AppPickerDialog(folder: String, vm: LauncherViewModel, onDismiss: () -> Unit
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Sys.Panel,
-        title = { DialogTitle("Apps in “$folder”") },
+        title = { DialogTitle("Apps in “${vm.folderName(folder)}”") },
         text = {
             LazyColumn(Modifier.heightIn(max = 440.dp)) {
                 items(vm.apps, key = { it.key }) { app ->
@@ -128,7 +139,7 @@ fun AppActionsDialog(app: AppEntry, vm: LauncherViewModel, onDismiss: () -> Unit
                 Spacer(Modifier.height(6.dp))
                 vm.folderNames().chunked(3).forEach { row ->
                     Row(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        row.forEach { f -> Chip(f, highlight = f == app.folder) { vm.setFolder(app, f); onDismiss() } }
+                        row.forEach { f -> Chip(vm.folderName(f), highlight = f == app.folder) { vm.setFolder(app, f); onDismiss() } }
                     }
                 }
                 ActionLine("App info") {
@@ -148,79 +159,6 @@ fun AppActionsDialog(app: AppEntry, vm: LauncherViewModel, onDismiss: () -> Unit
             }
         },
         confirmButton = { CloseButton("Close", onDismiss) },
-    )
-}
-
-@Composable
-private fun ThemeRow(t: AscendTheme, vm: LauncherViewModel) {
-    val active = t.id == Sys.theme.id
-    val shape = RoundedCornerShape(12.dp)
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(shape)
-            .background(if (active) Sys.Cyan.copy(alpha = 0.16f) else Color.Transparent)
-            .border(1.dp, if (active) Sys.Cyan else Sys.Text.copy(alpha = 0.14f), shape)
-            .clickable { vm.setTheme(t.id) }.padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        listOf(t.bg, t.accent, t.accent2).forEach { col ->
-            Box(Modifier.padding(end = 5.dp).size(16.dp).clip(CircleShape).background(col).border(1.dp, Sys.Dim, CircleShape))
-        }
-        Spacer(Modifier.width(6.dp))
-        Text(t.name, color = Sys.Text, fontSize = 14.sp, modifier = Modifier.weight(1f))
-        if (active) Text("Active", color = Sys.Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
-@Composable
-fun ControlDialog(vm: LauncherViewModel, actions: HostActions, onEditName: () -> Unit, onDismiss: () -> Unit) {
-    val wallpaperLabel = when (vm.wallpaperMode) {
-        "THEME" -> "Theme artwork"
-        "PAGES" -> "My images, one per page"
-        "SLIDESHOW" -> "My images, slideshow"
-        "HIDDEN" -> "Hidden (plain theme colour)"
-        else -> "Phone wallpaper"
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Sys.Panel,
-        title = { DialogTitle("Themes & settings") },
-        text = {
-            Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
-                Caption("Icons")
-                ActionLine("Style: ${vm.iconStyle.lowercase().replaceFirstChar { it.uppercase() }}  ›") { vm.cycleIconStyle() }
-                ActionLine("Shape: ${vm.iconShape.lowercase().replaceFirstChar { it.uppercase() }}  ›") { vm.cycleIconShape() }
-                ActionLine("Size: ${when (Sys.iconSize) { 48 -> "Small"; 64 -> "Large"; 72 -> "Extra large"; else -> "Medium" }}  ›") { vm.cycleIconSize() }
-
-                Caption("Wallpaper")
-                ActionLine("$wallpaperLabel  ›") { vm.cycleWallpaperMode() }
-                if (vm.wallpaperMode == "THEME") {
-                    ActionLine("Artwork: ${ART_NAMES.getOrNull(vm.art) ?: "Theme default"}  ›") { vm.cycleArt() }
-                }
-                ActionLine("Choose my images (${vm.wallpapers.size} selected)") { actions.pickImages() }
-                ActionLine("Change phone wallpaper") { actions.systemWallpaper() }
-
-                Caption("Cover screen (shown after the screen was off)")
-                ActionLine("${COVER_STYLES.firstOrNull { it.first == vm.coverStyle }?.second ?: "Off"}  ›") { vm.cycleCover() }
-                ActionLine("Preview cover screen") { vm.showCover = true; onDismiss() }
-
-                Caption("Professional themes")
-                Themes.all.filter { it.pro }.forEach { ThemeRow(it, vm) }
-                Caption("Sci-fi themes")
-                Themes.all.filter { !it.pro }.forEach { ThemeRow(it, vm) }
-
-                Caption("Widgets on the first screen")
-                WIDGETS.forEach { (id, name) ->
-                    val on = id !in vm.hidden
-                    ActionLine("${if (on) "●" else "○"}  $name", color = if (on) Sys.Text else Sys.Dim) { vm.toggleWidget(id) }
-                }
-
-                Caption("You")
-                ActionLine("Mode: ${vm.modeOverride.lowercase()}  ›") { vm.cycleMode() }
-                ActionLine("Player name: ${vm.playerName}") { onEditName() }
-                Text("ASCEND v${BuildConfig.VERSION_NAME}", color = Sys.Dim, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
-            }
-        },
-        confirmButton = { CloseButton("Done", onDismiss) },
     )
 }
 

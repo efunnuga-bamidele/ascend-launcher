@@ -1,6 +1,12 @@
 package com.dele.ascend
 
 import android.app.ActivityManager
+import android.app.AlarmManager
+import android.app.WallpaperManager
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.app.Application
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -22,17 +28,29 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.dele.ascend.ui.ART_NAMES
+import com.dele.ascend.ui.ArtPainter
+import com.dele.ascend.ui.COVER_STYLES
 import com.dele.ascend.ui.Sys
 import com.dele.ascend.ui.Themes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.time.Instant
 import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 data class Task(val text: String, val done: Boolean)
 data class Place(val name: String, val address: String)
 data class DeviceStats(val battery: Int, val ramUsed: Float, val storageUsed: Float, val storageFreeGb: Int)
+
+/** level: 0 = good to know, 1 = take care, 2 = act now */
+data class Alert(val level: Int, val icon: String, val text: String)
 
 class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = AppRepository(app)
@@ -94,6 +112,26 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var focusMinutes by mutableIntStateOf(prefs.focusMinutes)
         private set
+    var iconPack by mutableStateOf(prefs.iconPack)
+        private set
+    var iconPacks by mutableStateOf<List<IconPackInfo>>(emptyList())
+        private set
+    var transition by mutableStateOf(prefs.transition)
+        private set
+    var travelMode by mutableStateOf(prefs.travelMode)
+        private set
+    var doubleTapLock by mutableStateOf(prefs.doubleTapLock)
+        private set
+    var nextAlarm by mutableStateOf<String?>(null)
+        private set
+    var recents by mutableStateOf(prefs.recents)
+        private set
+    var widgetIds by mutableStateOf(prefs.widgetOrder)
+        private set
+    /** Bumped whenever an order or folder name changes, so the screen redraws. */
+    var orderVersion by mutableIntStateOf(0)
+        private set
+    private var wallBitmaps: List<Bitmap> = emptyList()
     var isDefaultHome by mutableStateOf(true)
     var systemMessage by mutableStateOf<String?>(null)
     var homeSignal by mutableIntStateOf(0)
@@ -114,7 +152,13 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     init {
         Sys.theme = Themes.byId(prefs.themeId)
         Sys.iconSize = prefs.iconSize
+        Sys.iconGap = prefs.iconGap
+        Sys.font = prefs.font
+        parseCustomTheme()
+        if (prefs.themeId == "custom") Sys.theme = Themes.byId("custom")
         refreshApps()
+        refreshNextAlarm()
+        iconPacks = IconPacks.installed(app)
         refreshNews()
         refreshDay()
         refreshWeather()
@@ -145,7 +189,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             accent = t.accent.toArgb(), accent2 = t.accent2.toArgb(), panel = t.panel.toArgb(), light = t.light,
         )
         viewModelScope.launch {
-            apps = withContext(Dispatchers.IO) { repo.loadApps(look) { prefs.folderOverride(it) } }
+            apps = withContext(Dispatchers.IO) { repo.loadApps(look, iconPack) { prefs.folderOverride(it) } }
         }
     }
 
@@ -181,7 +225,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         val cr = getApplication<Application>().contentResolver
         val picked = uris.take(8)
         picked.forEach { runCatching { cr.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
-        prefs.wallpaperUris = picked.map { it.toString() }
+        prefs.wallpaperUris = (picked.map { it.toString() } + prefs.wallpaperUris).distinct().take(8)
         if (wallpaperMode == "SYSTEM" || wallpaperMode == "HIDDEN") {
             wallpaperMode = "PAGES"; prefs.wallpaperMode = wallpaperMode
         }
@@ -194,20 +238,23 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         if (uris.isEmpty()) { wallpapers = emptyList(); return }
         val cr = getApplication<Application>().contentResolver
         viewModelScope.launch {
-            wallpapers = withContext(Dispatchers.IO) {
+            wallBitmaps = withContext(Dispatchers.IO) {
                 uris.mapNotNull { s ->
                     runCatching {
-                        ImageDecoder.decodeBitmap(ImageDecoder.createSource(cr, Uri.parse(s))) { decoder, info, _ ->
+                        val source = if (s.startsWith("file:")) ImageDecoder.createSource(File(Uri.parse(s).path ?: ""))
+                        else ImageDecoder.createSource(cr, Uri.parse(s))
+                        ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
                             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                             // Shrink big photos so they do not eat the phone's memory.
                             val longest = maxOf(info.size.width, info.size.height)
                             var sample = 1
                             while (longest / sample > 2200) sample *= 2
                             decoder.setTargetSampleSize(sample)
-                        }.asImageBitmap()
+                        }
                     }.getOrNull()
                 }
             }
+            wallpapers = wallBitmaps.map { it.asImageBitmap() }
         }
     }
 
@@ -271,12 +318,12 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun cycleArt() {
-        art = if (art >= 3) -1 else art + 1
+        art = if (art >= ART_NAMES.size - 1) -1 else art + 1
         prefs.art = art
     }
 
     fun cycleCover() {
-        val styles = listOf("OFF", "CLOCK", "STATUS", "FOCUS")
+        val styles = COVER_STYLES.map { it.first }
         coverStyle = styles[(styles.indexOf(coverStyle) + 1) % styles.size]
         prefs.coverStyle = coverStyle
     }
@@ -533,6 +580,245 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             if (score < 0) null else a to score
         }.sortedWith(compareBy<Pair<AppEntry, Int>> { it.second }.thenByDescending { prefs.usage(it.first.key) })
             .map { it.first }
+    }
+
+
+    // ── Settings (v5) ────────────────────────────────────────────
+
+    fun setIconStyle(v: String) { iconStyle = v; prefs.iconStyle = v; refreshApps() }
+    fun setIconShape(v: String) { iconShape = v; prefs.iconShape = v; refreshApps() }
+    fun setIconSize(v: Int) { Sys.iconSize = v; prefs.iconSize = v }
+    fun setIconGap(v: Int) { Sys.iconGap = v; prefs.iconGap = v }
+    fun setIconPack(pkg: String) { iconPack = pkg; prefs.iconPack = pkg; refreshApps() }
+    fun reloadIconPacks() { iconPacks = IconPacks.installed(getApplication()) }
+    fun setFont(v: String) { Sys.font = v; prefs.font = v }
+    fun setTransition(v: String) { transition = v; prefs.transition = v }
+    fun setWallpaperMode(v: String) { wallpaperMode = v; prefs.wallpaperMode = v }
+    fun setArt(v: Int) { art = v; prefs.art = v }
+    fun setCover(v: String) { coverStyle = v; prefs.coverStyle = v }
+    fun setTravelMode(v: String) { travelMode = v; prefs.travelMode = v }
+    fun toggleDoubleTapLock() { doubleTapLock = !doubleTapLock; prefs.doubleTapLock = doubleTapLock }
+
+    fun removeWallpaperImages() {
+        prefs.wallpaperUris = emptyList()
+        wallBitmaps = emptyList()
+        wallpapers = emptyList()
+        if (wallpaperMode == "PAGES" || wallpaperMode == "SLIDESHOW") setWallpaperMode("THEME")
+    }
+
+    /** Downloads a free high-quality photo (picsum.photos) and adds it to your wallpapers. */
+    fun downloadWallpaper() {
+        val ctx = getApplication<Application>()
+        systemMessage = "Downloading a wallpaper…"
+        viewModelScope.launch {
+            val file = withContext(Dispatchers.IO) {
+                runCatching {
+                    val conn = URL("https://picsum.photos/1080/2340").openConnection() as HttpURLConnection
+                    conn.instanceFollowRedirects = true
+                    conn.connectTimeout = 10000
+                    conn.readTimeout = 20000
+                    if (conn.responseCode != 200) return@runCatching null
+                    val dir = File(ctx.filesDir, "walls").apply { mkdirs() }
+                    val f = File(dir, "wall_${System.currentTimeMillis()}.jpg")
+                    conn.inputStream.use { input -> f.outputStream().use { input.copyTo(it) } }
+                    f
+                }.getOrNull()
+            }
+            if (file == null) { systemMessage = "Could not download a wallpaper. Check your connection."; return@launch }
+            prefs.wallpaperUris = (listOf(Uri.fromFile(file).toString()) + prefs.wallpaperUris).take(8)
+            if (wallpaperMode != "PAGES" && wallpaperMode != "SLIDESHOW") setWallpaperMode("PAGES")
+            loadWallpapers()
+            systemMessage = "New wallpaper added"
+        }
+    }
+
+    private fun parseCustomTheme() {
+        val parts = prefs.customTheme.split(",")
+        if (parts.size < 3) return
+        val a = parts[0].toIntOrNull() ?: return
+        val b = parts[1].toIntOrNull() ?: return
+        Themes.custom = Themes.fromColours(a, b, parts[2] == "1")
+    }
+
+    /** Makes a theme from the colours of your first wallpaper image. */
+    fun themeFromWallpaper(light: Boolean) {
+        val bmp = wallBitmaps.firstOrNull()
+        if (bmp == null) { systemMessage = "Choose or download a wallpaper image first."; return }
+        val n = 32
+        val small = Bitmap.createScaledBitmap(bmp, n, n, true)
+        val buckets = HashMap<Int, FloatArray>() // hue bucket -> weight, r, g, b
+        val hsv = FloatArray(3)
+        for (y in 0 until n) for (x in 0 until n) {
+            val p = small.getPixel(x, y)
+            Color.colorToHSV(p, hsv)
+            val w = hsv[1] * hsv[2]
+            if (w < 0.08f) continue
+            val k = (hsv[0] / 30f).toInt()
+            val acc = buckets.getOrPut(k) { FloatArray(4) }
+            acc[0] += w; acc[1] += Color.red(p) * w; acc[2] += Color.green(p) * w; acc[3] += Color.blue(p) * w
+        }
+        val top = buckets.entries.sortedByDescending { it.value[0] }.map { e ->
+            val v = e.value
+            val c = Color.rgb((v[1] / v[0]).toInt(), (v[2] / v[0]).toInt(), (v[3] / v[0]).toInt())
+            Color.colorToHSV(c, hsv)
+            hsv[1] = hsv[1].coerceAtLeast(0.45f)
+            hsv[2] = if (light) hsv[2].coerceIn(0.45f, 0.7f) else hsv[2].coerceIn(0.7f, 0.95f)
+            Color.HSVToColor(hsv)
+        }
+        val main = top.getOrNull(0) ?: 0xFF6EA8FE.toInt()
+        val second = top.getOrNull(1) ?: IconStyler.mix(main, if (light) Color.BLACK else Color.WHITE, 0.35f)
+        prefs.customTheme = "$main,$second,${if (light) 1 else 0}"
+        parseCustomTheme()
+        setTheme("custom")
+        systemMessage = "Theme made from your wallpaper"
+    }
+
+    /** Sets the phone's own home and/or lock screen wallpaper. [target]: HOME, LOCK or BOTH. */
+    fun applyPhoneWallpaper(target: String, fromImage: Boolean) {
+        val ctx = getApplication<Application>()
+        val image = wallBitmaps.firstOrNull()
+        if (fromImage && image == null) { systemMessage = "Choose or download a wallpaper image first."; return }
+        val metrics = ctx.resources.displayMetrics
+        val theme = Sys.theme
+        val artIndex = if (art in ART_NAMES.indices) art else theme.art
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bmp = if (fromImage) image!! else ArtPainter.render(metrics.widthPixels, metrics.heightPixels, theme, artIndex)
+                    val flags = when (target) {
+                        "HOME" -> WallpaperManager.FLAG_SYSTEM
+                        "LOCK" -> WallpaperManager.FLAG_LOCK
+                        else -> WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK
+                    }
+                    WallpaperManager.getInstance(ctx).setBitmap(bmp, null, true, flags)
+                    true
+                }.getOrDefault(false)
+            }
+            systemMessage = if (ok) when (target) {
+                "LOCK" -> "Lock screen wallpaper set"
+                "HOME" -> "Phone wallpaper set"
+                else -> "Home and lock screen wallpaper set"
+            } else "The phone did not accept the wallpaper."
+        }
+    }
+
+    fun refreshNextAlarm() {
+        val am = getApplication<Application>().getSystemService(AlarmManager::class.java)
+        val next = runCatching { am?.nextAlarmClock?.triggerTime }.getOrNull()
+        nextAlarm = next?.let {
+            Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("EEE HH:mm"))
+        }
+    }
+
+    // ── Your own order of apps ───────────────────────────────────
+
+    /** Sorts [list] into the order you dragged it into at [place]; new apps go at the end. */
+    fun ordered(place: String, list: List<AppEntry>): List<AppEntry> {
+        @Suppress("UNUSED_VARIABLE") val v = orderVersion
+        val saved = prefs.order(place)
+        if (saved.isEmpty()) return list
+        val pos = saved.withIndex().associate { it.value to it.index }
+        return list.withIndex().sortedBy { pos[it.value.key] ?: (10_000 + it.index) }.map { it.value }
+    }
+
+    fun move(place: String, list: List<AppEntry>, from: Int, to: Int) {
+        if (from == to || from !in list.indices) return
+        val m = list.toMutableList()
+        val item = m.removeAt(from)
+        m.add(to.coerceIn(0, m.size), item)
+        if (place == "dock") prefs.dock = m.map { it.key } else prefs.setOrder(place, m.map { it.key })
+        orderVersion++
+        pinsVersion++
+    }
+
+    /** First-screen apps: Maps first, then the best of your loadout, in your own order. */
+    fun homeApps(mode: Mode): List<AppEntry> {
+        val maps = apps.firstOrNull { it.packageName == MAPS_PACKAGE }
+        val base = (listOfNotNull(maps) + loadout(mode).filter { it.packageName != MAPS_PACKAGE }).take(8)
+        return ordered("home_${mode.name}", base)
+    }
+
+    // ── Folder names ─────────────────────────────────────────────
+
+    fun folderName(folder: String): String {
+        @Suppress("UNUSED_VARIABLE") val v = orderVersion
+        return prefs.alias(folder) ?: folder
+    }
+
+    fun renameFolder(folder: String, name: String): Boolean {
+        val n = name.trim().replace("\n", " ").take(24)
+        if (n.isEmpty()) return false
+        if (folderNames().any { it != folder && folderName(it).equals(n, ignoreCase = true) }) return false
+        prefs.setAlias(folder, n)
+        orderVersion++
+        return true
+    }
+
+    // ── Navigation history ───────────────────────────────────────
+
+    fun addRecent(dest: String) {
+        val d = dest.trim().replace("\n", " ")
+        if (d.isEmpty()) return
+        recents = (listOf(d) + recents.filter { !it.equals(d, ignoreCase = true) }).take(5)
+        prefs.recents = recents
+    }
+
+    // ── Widgets order ────────────────────────────────────────────
+
+    fun widgetOrder(all: List<String>): List<String> {
+        val saved = widgetIds.filter { it in all }
+        return saved + all.filter { it !in saved }
+    }
+
+    fun moveWidget(all: List<String>, id: String, delta: Int) {
+        val cur = widgetOrder(all).toMutableList()
+        val i = cur.indexOf(id)
+        val j = (i + delta).coerceIn(0, cur.size - 1)
+        if (i < 0 || i == j) return
+        cur.removeAt(i); cur.add(j, id)
+        widgetIds = cur
+        prefs.widgetOrder = cur
+    }
+
+    // ── Heads-up alerts ──────────────────────────────────────────
+
+    fun alerts(now: LocalDateTime): List<Alert> {
+        val ctx = getApplication<Application>()
+        val out = mutableListOf<Alert>()
+        val bm = ctx.getSystemService(BatteryManager::class.java)
+        val battery = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: 100
+        val charging = bm?.isCharging ?: false
+        if (!charging && battery <= 15) out += Alert(2, "🔋", "Battery $battery% — plug in before you head out")
+        else if (!charging && battery <= 30) out += Alert(1, "🔋", "Battery $battery% — worth a top-up")
+
+        val cm = ctx.getSystemService(ConnectivityManager::class.java)
+        val online = cm?.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+        if (!online) out += Alert(1, "📡", "Offline — weather and news may be out of date")
+
+        val w = weather
+        if (w != null) {
+            if (w.feels <= 0 || w.low <= 1) out += Alert(2, "🧊", "Near freezing (low ${w.low}°) — watch for ice on roads and steps")
+            if (w.wind >= 30) out += Alert(2, "💨", "Strong wind ${w.wind} mph — take care at height and on the road")
+            w.hours.firstOrNull { it.rain >= 60 }?.let { out += Alert(1, "☔", "Rain likely around ${it.time} (${it.rain}%) — take a coat") }
+            if (w.uv >= 6) out += Alert(1, "🕶️", "High UV (${w.uv}) — sun cream if you are outside")
+            runCatching {
+                val sunset = java.time.LocalTime.parse(w.sunset)
+                val mins = java.time.Duration.between(now.toLocalTime(), sunset).toMinutes()
+                if (mins in 1..60) out += Alert(0, "🌇", "Sunset at ${w.sunset} — light fading in $mins min")
+            }
+        }
+        agenda?.firstOrNull()?.let { e ->
+            val mins = (e.begin - System.currentTimeMillis()) / 60_000
+            if (mins in 0..60) out += Alert(1, "📅", "In $mins min: ${e.title}" + if (e.location.isNotBlank()) " · ${e.location}" else "")
+        }
+        val stats = deviceStats()
+        if (stats.storageFreeGb < 5) out += Alert(1, "💾", "Only ${stats.storageFreeGb} GB free storage")
+        if (now.hour >= 19) {
+            val left = todaysQuests.count { it.id !in questDone }
+            if (left > 0) out += Alert(0, "⚔️", "$left daily quest${if (left == 1) "" else "s"} left — streak at stake")
+        }
+        if (focusEndAt > 0L) out += Alert(0, "🎯", "Focus session running")
+        return out.sortedByDescending { it.level }
     }
 
     private fun checkForUpdate() {

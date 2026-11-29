@@ -1,12 +1,23 @@
 package com.dele.ascend.ui
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RadialGradient
+import android.graphics.RectF
+import android.graphics.Shader
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,15 +33,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -43,74 +50,172 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.random.Random
 
-val ART_NAMES = listOf("Orbs", "Bands", "Rings", "Dunes")
+val ART_NAMES = listOf("Orbs", "Bands", "Rings", "Dunes", "Waves", "Circuit", "Petals", "Night sky")
 
-/**
- * The built-in wallpaper that comes with every theme, drawn in the theme's own colours.
- * [artOverride] 0..3 picks a design; anything else uses the theme's default design.
- */
-@Composable
-fun ThemeArt(artOverride: Int) {
-    val t = Sys.theme
-    val art = if (artOverride in ART_NAMES.indices) artOverride else Themes.all.indexOf(t).coerceAtLeast(0) % ART_NAMES.size
-    val a = t.accent
-    val b = t.accent2
-    val bg = t.bg
-    val panel = t.panel
-    Canvas(Modifier.fillMaxSize()) {
-        drawRect(Brush.verticalGradient(listOf(bg, panel)))
-        val w = size.width
-        val h = size.height
-        fun orb(c: Color, x: Float, y: Float, r: Float, alpha: Float) {
-            val centre = Offset(x, y)
-            drawCircle(Brush.radialGradient(listOf(c.copy(alpha = alpha), Color.Transparent), center = centre, radius = r),
-                radius = r, center = centre)
+/** Draws the built-in wallpapers with plain Android graphics, so they can also be set as the phone wallpaper. */
+object ArtPainter {
+    fun render(w: Int, h: Int, t: AscendTheme, art: Int): Bitmap {
+        val bmp = Bitmap.createBitmap(w.coerceAtLeast(2), h.coerceAtLeast(2), Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val W = w.toFloat()
+        val H = h.toFloat()
+        val bg = t.bg.toArgb()
+        val panel = t.panel.toArgb()
+        val a = t.accent.toArgb()
+        val b = t.accent2.toArgb()
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.shader = LinearGradient(0f, 0f, 0f, H, bg, panel, Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, W, H, p)
+
+        fun alpha(color: Int, f: Float) = (color and 0x00FFFFFF) or ((f.coerceIn(0f, 1f) * 255).toInt() shl 24)
+        fun orb(color: Int, x: Float, y: Float, r: Float, f: Float) {
+            p.style = Paint.Style.FILL
+            p.shader = RadialGradient(x, y, r, alpha(color, f), alpha(color, 0f), Shader.TileMode.CLAMP)
+            c.drawCircle(x, y, r, p)
         }
-        when (art) {
-            0 -> {
-                orb(a, w * 0.85f, h * 0.12f, w * 0.9f, 0.60f)
-                orb(b, w * 0.10f, h * 0.55f, w * 0.8f, 0.50f)
-                orb(a, w * 0.70f, h * 0.95f, w * 0.7f, 0.40f)
+        fun wave(color: Int, top: Float, amp: Float, shift: Float, periods: Float) {
+            p.shader = null
+            p.style = Paint.Style.FILL
+            p.color = color
+            val path = Path()
+            path.moveTo(0f, H)
+            val steps = 48
+            for (s in 0..steps) {
+                val x = W * s / steps
+                path.lineTo(x, top + amp * sin(s / steps.toFloat() * periods * 2f * PI.toFloat() + shift))
             }
-            1 -> rotate(-32f) {
-                val bw = w * 0.62f
-                listOf(a.copy(alpha = 0.55f), panel, b.copy(alpha = 0.5f), panel.copy(alpha = 0.9f), a.copy(alpha = 0.35f))
-                    .forEachIndexed { i, c ->
-                        drawRoundRect(c, topLeft = Offset(-w * 0.6f + i * bw * 0.55f, -h * 0.2f + i * h * 0.22f),
-                            size = Size(bw, h * 0.75f), cornerRadius = CornerRadius(bw * 0.35f))
-                    }
+            path.lineTo(W, H)
+            path.close()
+            c.drawPath(path, p)
+        }
+
+        when (art.coerceIn(0, ART_NAMES.size - 1)) {
+            0 -> { // Orbs
+                orb(a, W * 0.85f, H * 0.12f, W * 0.9f, 0.6f)
+                orb(b, W * 0.10f, H * 0.55f, W * 0.8f, 0.5f)
+                orb(a, W * 0.70f, H * 0.95f, W * 0.7f, 0.4f)
             }
-            2 -> {
-                val centre = Offset(w * 0.8f, h * 0.22f)
+            1 -> { // Bands
+                c.save()
+                c.rotate(-32f, W / 2, H / 2)
+                val bw = W * 0.62f
+                listOf(alpha(a, 0.55f), panel, alpha(b, 0.5f), alpha(panel, 0.9f), alpha(a, 0.35f)).forEachIndexed { i, col ->
+                    p.shader = null
+                    p.color = col
+                    val left = -W * 0.6f + i * bw * 0.55f
+                    val top = -H * 0.2f + i * H * 0.22f
+                    c.drawRoundRect(RectF(left, top, left + bw, top + H * 0.75f), bw * 0.35f, bw * 0.35f, p)
+                }
+                c.restore()
+            }
+            2 -> { // Rings
+                p.shader = null
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = W * 0.035f
                 for (i in 1..9) {
-                    val c = if (i % 2 == 0) a.copy(alpha = 0.5f - i * 0.045f) else b.copy(alpha = 0.45f - i * 0.04f)
-                    drawCircle(c, radius = w * 0.16f * i, center = centre, style = Stroke(width = w * 0.035f))
+                    p.color = if (i % 2 == 0) alpha(a, 0.5f - i * 0.045f) else alpha(b, 0.45f - i * 0.04f)
+                    c.drawCircle(W * 0.8f, H * 0.22f, W * 0.16f * i, p)
                 }
             }
-            else -> {
-                fun dune(c: Color, top: Float, amp: Float, shift: Float) {
-                    val p = Path()
-                    p.moveTo(0f, h)
-                    val steps = 24
-                    for (s in 0..steps) {
-                        p.lineTo(w * s / steps, top + amp * sin(s / steps.toFloat() * 2f * PI.toFloat() + shift))
-                    }
-                    p.lineTo(w, h)
-                    p.close()
-                    drawPath(p, c)
+            3 -> { // Dunes
+                orb(b, W * 0.72f, H * 0.30f, W * 0.5f, 0.7f)
+                wave(alpha(b, 0.35f), H * 0.52f, H * 0.04f, 0f, 1f)
+                wave(alpha(a, 0.45f), H * 0.64f, H * 0.05f, 1.6f, 1f)
+                wave(panel, H * 0.78f, H * 0.04f, 3.1f, 1f)
+            }
+            4 -> { // Waves
+                orb(a, W * 0.2f, H * 0.15f, W * 0.8f, 0.35f)
+                for (i in 0 until 6) {
+                    val col = if (i % 2 == 0) alpha(a, 0.18f + i * 0.05f) else alpha(b, 0.15f + i * 0.05f)
+                    wave(col, H * (0.35f + i * 0.1f), H * 0.025f, i * 0.9f, 1.5f)
                 }
-                orb(b, w * 0.72f, h * 0.30f, w * 0.5f, 0.70f)
-                dune(b.copy(alpha = 0.35f), h * 0.52f, h * 0.04f, 0f)
-                dune(a.copy(alpha = 0.45f), h * 0.64f, h * 0.05f, 1.6f)
-                dune(panel, h * 0.78f, h * 0.04f, 3.1f)
+            }
+            5 -> { // Circuit
+                orb(a, W * 0.5f, H * 0.4f, W, 0.25f)
+                val rnd = Random(7)
+                p.shader = null
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = W * 0.004f
+                val step = W / 9f
+                repeat(42) {
+                    var x = (rnd.nextInt(10) * step)
+                    var y = (rnd.nextInt((H / step).toInt() + 1) * step)
+                    p.color = alpha(if (rnd.nextBoolean()) a else b, 0.25f + rnd.nextFloat() * 0.35f)
+                    val path = Path()
+                    path.moveTo(x, y)
+                    repeat(3 + rnd.nextInt(4)) {
+                        if (rnd.nextBoolean()) x += step * (if (rnd.nextBoolean()) 1 else -1) else y += step * (if (rnd.nextBoolean()) 1 else -1)
+                        path.lineTo(x, y)
+                    }
+                    c.drawPath(path, p)
+                    p.style = Paint.Style.FILL
+                    c.drawCircle(x, y, W * 0.009f, p)
+                    p.style = Paint.Style.STROKE
+                }
+            }
+            6 -> { // Petals
+                orb(a, W * 0.8f, H * 0.2f, W * 0.8f, 0.45f)
+                orb(b, W * 0.1f, H * 0.8f, W * 0.7f, 0.35f)
+                val rnd = Random(11)
+                p.shader = null
+                p.style = Paint.Style.FILL
+                repeat(70) {
+                    val x = rnd.nextFloat() * W
+                    val y = rnd.nextFloat() * H
+                    val r = W * (0.008f + rnd.nextFloat() * 0.018f)
+                    p.color = alpha(if (rnd.nextFloat() < 0.7f) a else b, 0.35f + rnd.nextFloat() * 0.5f)
+                    c.save()
+                    c.rotate(rnd.nextFloat() * 360f, x, y)
+                    c.drawOval(RectF(x - r, y - r * 0.55f, x + r, y + r * 0.55f), p)
+                    c.restore()
+                }
+            }
+            else -> { // Night sky
+                orb(b, W * 0.25f, H * 0.18f, W * 0.18f, 0.9f)
+                p.shader = null
+                p.style = Paint.Style.FILL
+                p.color = alpha(a, 0.95f)
+                c.drawCircle(W * 0.25f, H * 0.18f, W * 0.07f, p)
+                val rnd = Random(3)
+                repeat(140) {
+                    p.color = alpha(if (rnd.nextFloat() < 0.8f) 0xFFFFFFFF.toInt() else a, 0.3f + rnd.nextFloat() * 0.7f)
+                    c.drawCircle(rnd.nextFloat() * W, rnd.nextFloat() * H * 0.75f, W * (0.0015f + rnd.nextFloat() * 0.003f), p)
+                }
+                wave(alpha(panel, 0.9f), H * 0.78f, H * 0.03f, 0.5f, 1.2f)
+                p.color = alpha(b, 0.25f)
+                p.strokeWidth = W * 0.003f
+                for (i in 0 until 5) {
+                    val ang = (PI / 6 + i * PI / 10).toFloat()
+                    c.drawLine(W * 0.25f, H * 0.18f, W * 0.25f + cos(ang) * W, H * 0.18f + sin(ang) * W, p)
+                }
             }
         }
+        return bmp
     }
 }
 
-val COVER_STYLES = listOf("OFF" to "Off", "CLOCK" to "Clock & weather", "STATUS" to "Level & day", "FOCUS" to "Focus")
+/** The built-in wallpaper drawn at half resolution (it is soft, so this saves memory). */
+@Composable
+fun ThemeArt(artOverride: Int) {
+    val t = Sys.theme
+    val art = if (artOverride in ART_NAMES.indices) artOverride else t.art
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val density = LocalDensity.current
+        val w = with(density) { maxWidth.roundToPx() } / 2
+        val h = with(density) { maxHeight.roundToPx() } / 2
+        val image = remember(t, art, w, h) { ArtPainter.render(w, h, t, art).asImageBitmap() }
+        Image(image, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+    }
+}
+
+val COVER_STYLES = listOf(
+    "OFF" to "Off", "CLOCK" to "Clock & weather", "STATUS" to "Level & day", "FOCUS" to "Focus",
+    "AGENDA" to "Agenda", "MINIMAL" to "Minimal",
+)
 
 /**
  * A lock-screen style cover shown over the launcher after the screen has been off.
@@ -124,6 +229,7 @@ fun CoverScreen(vm: LauncherViewModel) {
     BackHandler { vm.showCover = false }
     val style = vm.coverStyle
     val shadow = labelStyle()
+    val minimal = style == "MINIMAL"
 
     Box(
         Modifier.fillMaxSize()
@@ -131,38 +237,54 @@ fun CoverScreen(vm: LauncherViewModel) {
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { vm.showCover = false }
             .systemBarsPadding().padding(28.dp)
     ) {
-        Column(Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(top = 56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            Modifier.fillMaxWidth().align(if (minimal) Alignment.Center else Alignment.TopCenter).padding(top = if (minimal) 0.dp else 56.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             Text(now.format(DateTimeFormatter.ofPattern("EEEE d MMMM")), color = Sys.Text, fontFamily = Sys.Mono, fontSize = 16.sp, style = shadow)
-            Text(now.format(DateTimeFormatter.ofPattern("HH:mm")), color = Sys.Text, fontFamily = Sys.Mono, fontSize = 88.sp,
-                fontWeight = FontWeight.Light, style = shadow)
+            Text(now.format(DateTimeFormatter.ofPattern("HH:mm")), color = Sys.Text, fontFamily = Sys.Mono,
+                fontSize = if (minimal) 110.sp else 88.sp, fontWeight = FontWeight.Light, style = shadow)
             val w = vm.weather
-            if (w != null) {
+            if (w != null && !minimal) {
                 Text("${w.temp}°  ${w.label}  ·  ${vm.weatherPlace}", color = Sys.Cyan, fontFamily = Sys.Mono, fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold, style = shadow)
             }
+            vm.nextAlarm?.let { alarm ->
+                Text("⏰ $alarm", color = Sys.Dim, fontFamily = Sys.Mono, fontSize = 14.sp, style = shadow, modifier = Modifier.padding(top = 4.dp))
+            }
             Spacer(Modifier.height(28.dp))
 
-            if (style == "STATUS") {
-                val (level, into, need) = Leveling.progress(vm.xp)
-                val quests = vm.todaysQuests.count { it.id in vm.questDone }
-                val open = vm.tasks.count { !it.done }
-                SystemPanel("${vm.playerName} · Level $level", trailing = "Rank ${Leveling.rank(level)}") {
-                    XpBar(into.toFloat() / need, height = 10)
-                    Spacer(Modifier.height(8.dp))
-                    Text("Quests $quests/${vm.todaysQuests.size}  ·  streak ${vm.streak}  ·  $open task${if (open == 1) "" else "s"} open",
-                        color = Sys.Text, fontSize = 14.sp)
-                    vm.agenda?.firstOrNull()?.let { e ->
-                        Spacer(Modifier.height(6.dp))
-                        Text("Next: ${e.title} (${e.time})", color = Sys.Dim, fontSize = 13.sp, maxLines = 1)
+            when (style) {
+                "STATUS" -> {
+                    val (level, into, need) = Leveling.progress(vm.xp)
+                    val quests = vm.todaysQuests.count { it.id in vm.questDone }
+                    val open = vm.tasks.count { !it.done }
+                    SystemPanel("${vm.playerName} · Level $level", trailing = "Rank ${Leveling.rank(level)}") {
+                        XpBar(into.toFloat() / need, height = 10)
+                        Spacer(Modifier.height(8.dp))
+                        Text("Quests $quests/${vm.todaysQuests.size}  ·  streak ${vm.streak}  ·  $open task${if (open == 1) "" else "s"} open",
+                            color = Sys.Text, fontSize = 14.sp)
                     }
                 }
-            }
-            if (style == "FOCUS") {
-                Text("“${Directives.today(LocalDate.now())}”", color = Sys.Text, fontSize = 20.sp, textAlign = TextAlign.Center,
-                    fontWeight = FontWeight.Medium, style = shadow)
-                vm.tasks.firstOrNull { !it.done }?.let { t ->
-                    Spacer(Modifier.height(18.dp))
-                    Text("First thing: ${t.text}", color = Sys.Cyan, fontSize = 15.sp, textAlign = TextAlign.Center, style = shadow)
+                "FOCUS" -> {
+                    Text("“${Directives.today(LocalDate.now())}”", color = Sys.Text, fontSize = 20.sp, textAlign = TextAlign.Center,
+                        fontWeight = FontWeight.Medium, style = shadow)
+                    vm.tasks.firstOrNull { !it.done }?.let { t ->
+                        Spacer(Modifier.height(18.dp))
+                        Text("First thing: ${t.text}", color = Sys.Cyan, fontSize = 15.sp, textAlign = TextAlign.Center, style = shadow)
+                    }
+                }
+                "AGENDA" -> {
+                    val items = vm.agenda
+                    SystemPanel("Coming up") {
+                        if (items.isNullOrEmpty()) Text("Nothing scheduled.", color = Sys.Dim, fontSize = 14.sp)
+                        items?.forEach { e ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(e.title, color = Sys.Text, fontSize = 14.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                                Text(e.time, color = Sys.Cyan, fontFamily = Sys.Mono, fontSize = 12.sp)
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -1,7 +1,12 @@
 package com.dele.ascend.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -9,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,8 +34,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,13 +48,22 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.dele.ascend.AppEntry
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 /** Things only the Activity can do, handed to the screens. */
 class HostActions(
@@ -58,7 +77,8 @@ class HostActions(
 /** Soft shadow so labels stay readable on top of any wallpaper. */
 @Composable
 fun labelStyle(): TextStyle = TextStyle(
-    shadow = if (Sys.theme.light) null else Shadow(Color.Black.copy(alpha = 0.85f), Offset(0f, 1f), 5f)
+    fontFamily = Sys.Body,
+    shadow = if (Sys.theme.light) null else Shadow(Color.Black.copy(alpha = 0.85f), Offset(0f, 1f), 5f),
 )
 
 /** Glow (and, for sci-fi themes, a faint grid) behind everything. */
@@ -76,7 +96,7 @@ fun Backdrop() {
             var y = 0f
             while (y < size.height) { drawLine(line, Offset(0f, y), Offset(size.width, y), 1f); y += step }
         }
-        val strength = if (pro) 0.12f else 0.26f
+        val strength = if (pro) 0.10f else 0.22f
         val c1 = Offset(size.width * 0.9f, 0f)
         drawCircle(Brush.radialGradient(listOf(a.copy(alpha = strength), Color.Transparent), center = c1, radius = size.width),
             radius = size.width, center = c1)
@@ -86,7 +106,15 @@ fun Backdrop() {
     }
 }
 
-/** A widget card. Glowing "System window" in sci-fi themes, a calm card in professional ones. */
+/** Fades and slides its content in, a little after [delayMs]. */
+@Composable
+fun Appear(delayMs: Int = 0, content: @Composable () -> Unit) {
+    val state = remember { MutableTransitionState(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { delay(delayMs.toLong()); state.targetState = true }
+    AnimatedVisibility(visibleState = state, enter = fadeIn(tween(380)) + slideInVertically(tween(380)) { it / 6 }) { content() }
+}
+
+/** A widget card. Glowing "System window" in sci-fi themes, a calm card in the others. */
 @Composable
 fun SystemPanel(
     title: String,
@@ -96,7 +124,7 @@ fun SystemPanel(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val pro = Sys.theme.pro
-    val shape = RoundedCornerShape(if (pro) 20.dp else 14.dp)
+    val shape = RoundedCornerShape(if (pro) 22.dp else 14.dp)
     val border = if (pro) SolidColor(Sys.Text.copy(alpha = 0.10f))
     else Brush.linearGradient(listOf(Sys.Cyan, Sys.Violet, Sys.Cyan.copy(alpha = 0.3f)))
     Column(
@@ -105,21 +133,22 @@ fun SystemPanel(
             .clip(shape)
             .background(Brush.verticalGradient(listOf(Sys.Panel.copy(alpha = 0.92f), Sys.Panel.copy(alpha = if (pro) 0.84f else 0.72f))))
             .border(if (pro) 1.dp else 1.2.dp, border, shape)
-            .padding(if (pro) 16.dp else 14.dp)
+            .animateContentSize()
+            .padding(16.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(Sys.heading(title), color = if (pro) Sys.Dim else Sys.Cyan, fontFamily = Sys.Mono,
-                fontSize = if (pro) 13.sp else 12.sp, letterSpacing = if (pro) 0.3.sp else 2.sp,
-                fontWeight = if (pro) FontWeight.SemiBold else FontWeight.Bold)
+                fontSize = 13.sp, letterSpacing = if (pro) 0.3.sp else 2.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             Spacer(Modifier.weight(1f))
             if (trailing != null) {
                 var m: Modifier = Modifier
-                if (onTrailing != null) m = m.clip(RoundedCornerShape(8.dp)).clickable { onTrailing() }
+                if (onTrailing != null) m = m.clip(RoundedCornerShape(50)).background(Sys.Cyan.copy(alpha = 0.12f)).clickable { onTrailing() }
                 Text(trailing, color = if (pro) Sys.Cyan else Sys.Violet, fontFamily = Sys.Mono, fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold, modifier = m.padding(horizontal = 4.dp, vertical = 2.dp))
+                    fontWeight = FontWeight.Bold, maxLines = 1, modifier = m.padding(horizontal = 10.dp, vertical = 4.dp))
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
         content()
     }
 }
@@ -127,9 +156,9 @@ fun SystemPanel(
 @Composable
 fun SectionTitle(text: String, trailing: String? = null) {
     val pro = Sys.theme.pro
-    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(Sys.heading(text), color = if (pro) Sys.Text else Sys.Cyan, fontFamily = Sys.Mono,
-            fontSize = if (pro) 15.sp else 12.sp, letterSpacing = if (pro) 0.2.sp else 2.sp,
+            fontSize = if (pro) 16.sp else 12.sp, letterSpacing = if (pro) 0.2.sp else 2.sp,
             fontWeight = FontWeight.Bold, style = labelStyle())
         Spacer(Modifier.weight(1f))
         if (trailing != null) Text(trailing, color = Sys.Dim, fontFamily = Sys.Mono, fontSize = 11.sp, style = labelStyle())
@@ -144,7 +173,7 @@ fun Chip(text: String, highlight: Boolean = false, onClick: (() -> Unit)? = null
         .background(if (highlight) Sys.Cyan.copy(alpha = 0.20f) else Sys.Panel.copy(alpha = 0.85f))
         .border(1.dp, if (highlight) Sys.Cyan else if (Sys.theme.pro) Sys.Text.copy(alpha = 0.14f) else Sys.CyanDim, shape)
     if (onClick != null) m = m.clickable { onClick() }
-    Box(m.padding(horizontal = 13.dp, vertical = 8.dp)) {
+    Box(m.padding(horizontal = 14.dp, vertical = 8.dp)) {
         Text(text, color = if (highlight) Sys.Cyan else Sys.Text, fontFamily = Sys.Mono, fontSize = 12.sp,
             letterSpacing = if (Sys.theme.pro) 0.sp else 1.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
@@ -152,12 +181,12 @@ fun Chip(text: String, highlight: Boolean = false, onClick: (() -> Unit)? = null
 
 @Composable
 fun Banner(title: String, subtitle: String, color: Color, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(18.dp)
     Column(
         Modifier.fillMaxWidth().clip(shape).background(Sys.Panel.copy(alpha = 0.92f))
-            .border(1.2.dp, color, shape).clickable { onClick() }.padding(12.dp)
+            .border(1.2.dp, color, shape).clickable { onClick() }.padding(14.dp)
     ) {
-        Text(title, color = color, fontFamily = Sys.Mono, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Text(title, color = color, fontFamily = Sys.Mono, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Text(subtitle, color = Sys.Text, fontSize = 13.sp)
     }
 }
@@ -171,23 +200,23 @@ fun XpBar(fraction: Float, height: Int = 8, color: Color? = null) {
     }
 }
 
+/** An app icon with its name. Long-press is handled by the grid (menu or drag). */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AppTile(
     app: AppEntry,
     onClick: () -> Unit,
-    onLongClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     showLabel: Boolean = true,
     size: Int = Sys.iconSize,
 ) {
+    var m = modifier.clip(RoundedCornerShape(14.dp))
+    m = if (onLongClick != null) m.combinedClickable(onClick = onClick, onLongClick = onLongClick) else m.clickable { onClick() }
     Column(
-        modifier
-            .clip(RoundedCornerShape(12.dp))
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(vertical = 7.dp, horizontal = 2.dp),
+        m.padding(vertical = Sys.iconGap.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Image(app.icon, contentDescription = app.label, modifier = Modifier.size(size.dp))
         if (showLabel) {
@@ -197,7 +226,10 @@ fun AppTile(
     }
 }
 
-/** Rows of app icons (four to a row, or five with small icons). */
+/**
+ * Rows of app icons. Tap opens an app. Long-press and release opens the app menu.
+ * Long-press and drag moves the app to a new place (when [onMove] is given).
+ */
 @Composable
 fun AppGrid(
     apps: List<AppEntry>,
@@ -205,13 +237,72 @@ fun AppGrid(
     onLong: (AppEntry) -> Unit,
     size: Int = Sys.iconSize,
     cols: Int = Sys.columns,
+    showLabel: Boolean = true,
+    onMove: ((from: Int, to: Int) -> Unit)? = null,
 ) {
-    apps.chunked(cols).forEach { row ->
-        Row(Modifier.fillMaxWidth()) {
-            row.forEach { app ->
-                AppTile(app, onClick = { onClick(app) }, onLongClick = { onLong(app) }, modifier = Modifier.weight(1f), size = size)
+    var dragging by remember { mutableIntStateOf(-1) }
+    var offset by remember { mutableStateOf(Offset.Zero) }
+    var cell by remember { mutableStateOf(IntSize(1, 1)) }
+    val haptic = LocalHapticFeedback.current
+    val currentApps by rememberUpdatedState(apps)
+    val move by rememberUpdatedState(onMove)
+    val longPress by rememberUpdatedState(onLong)
+    val target = if (dragging >= 0) {
+        val dx = (offset.x / cell.width.coerceAtLeast(1)).roundToInt()
+        val dy = (offset.y / cell.height.coerceAtLeast(1)).roundToInt()
+        (dragging + dx + dy * cols).coerceIn(0, (apps.size - 1).coerceAtLeast(0))
+    } else -1
+
+    Column {
+        apps.chunked(cols).forEachIndexed { rowIndex, row ->
+            val rowHasDrag = dragging in (rowIndex * cols) until (rowIndex * cols + row.size)
+            Row(Modifier.fillMaxWidth().zIndex(if (rowHasDrag) 1f else 0f)) {
+                row.forEachIndexed { col, app ->
+                    val index = rowIndex * cols + col
+                    val isDragged = index == dragging
+                    var m = Modifier.weight(1f).onSizeChanged { if (index == 0) cell = it }
+                    if (onMove != null) {
+                        m = m.pointerInput(app.key) {
+                            var moved = false
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = {
+                                    dragging = currentApps.indexOfFirst { it.key == app.key }
+                                    offset = Offset.Zero
+                                    moved = false
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                },
+                                onDrag = { change, amount ->
+                                    change.consume()
+                                    offset += amount
+                                    if (offset.getDistance() > 24f) moved = true
+                                },
+                                onDragEnd = {
+                                    val from = dragging
+                                    val dx = (offset.x / cell.width.coerceAtLeast(1)).roundToInt()
+                                    val dy = (offset.y / cell.height.coerceAtLeast(1)).roundToInt()
+                                    val to = (from + dx + dy * cols).coerceIn(0, (currentApps.size - 1).coerceAtLeast(0))
+                                    dragging = -1
+                                    offset = Offset.Zero
+                                    if (!moved) currentApps.getOrNull(from)?.let { longPress(it) }
+                                    else if (from >= 0 && to != from) move?.invoke(from, to)
+                                },
+                                onDragCancel = { dragging = -1; offset = Offset.Zero },
+                            )
+                        }
+                    }
+                    if (isDragged) {
+                        m = m.zIndex(2f).graphicsLayer {
+                            translationX = offset.x; translationY = offset.y
+                            scaleX = 1.12f; scaleY = 1.12f; alpha = 0.92f
+                        }
+                    } else if (index == target && dragging >= 0) {
+                        m = m.clip(RoundedCornerShape(16.dp)).background(Sys.Cyan.copy(alpha = 0.16f))
+                    }
+                    AppTile(app, onClick = { onClick(app) }, onLongClick = if (onMove == null) ({ onLong(app) }) else null,
+                        modifier = m, size = size, showLabel = showLabel)
+                }
+                repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
             }
-            repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
 }
@@ -219,26 +310,26 @@ fun AppGrid(
 /** A folder: a glass tile with a 2 x 2 preview of what is inside ("+" tile when [apps] is null). */
 @Composable
 fun FolderTile(name: String, apps: List<AppEntry>?, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(18.dp)
     Column(
-        modifier.clip(RoundedCornerShape(12.dp)).clickable { onClick() }.padding(vertical = 7.dp, horizontal = 2.dp),
+        modifier.clip(RoundedCornerShape(14.dp)).clickable { onClick() }.padding(vertical = Sys.iconGap.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Column(
-            Modifier.size(60.dp).clip(shape).background(Sys.Panel.copy(alpha = 0.66f))
-                .border(1.dp, if (apps == null) Sys.Cyan else Sys.Text.copy(alpha = 0.16f), shape).padding(6.dp),
+            Modifier.size(62.dp).clip(shape).background(Sys.Panel.copy(alpha = 0.66f))
+                .border(1.dp, if (apps == null) Sys.Cyan else Sys.Text.copy(alpha = 0.16f), shape).padding(7.dp),
             verticalArrangement = if (apps == null) Arrangement.Center else Arrangement.spacedBy(4.dp),
             horizontalAlignment = if (apps == null) Alignment.CenterHorizontally else Alignment.Start,
         ) {
             if (apps == null) Text("+", color = Sys.Cyan, fontSize = 26.sp)
             else apps.take(4).chunked(2).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    row.forEach { Image(it.icon, contentDescription = null, modifier = Modifier.size(22.dp)) }
+                    row.forEach { Image(it.icon, contentDescription = null, modifier = Modifier.size(21.dp)) }
                 }
             }
         }
-        Text(if (apps == null) name else "$name ${apps.size}", color = Sys.Text, fontSize = 10.sp, maxLines = 1,
+        Text(if (apps == null) name else "$name ${apps.size}", color = Sys.Text, fontSize = 11.sp, maxLines = 1,
             overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, style = labelStyle(),
             modifier = Modifier.fillMaxWidth())
     }
@@ -246,8 +337,8 @@ fun FolderTile(name: String, apps: List<AppEntry>?, onClick: () -> Unit, modifie
 
 @Composable
 fun ActionLine(text: String, color: Color = Sys.Text, onClick: () -> Unit) {
-    Text(text, color = color, fontFamily = Sys.Mono, fontSize = 14.sp,
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onClick() }.padding(vertical = 9.dp, horizontal = 2.dp))
+    Text(text, color = color, fontFamily = Sys.Body, fontSize = 15.sp,
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onClick() }.padding(vertical = 11.dp, horizontal = 4.dp))
 }
 
 /** A small dialog with one or more text boxes. */
@@ -257,21 +348,22 @@ fun InputDialog(title: String, labels: List<String>, initial: List<String> = emp
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Sys.Panel,
-        title = { Text(title, color = Sys.Text, fontFamily = Sys.Mono, fontSize = 17.sp, fontWeight = FontWeight.Bold) },
+        shape = RoundedCornerShape(26.dp),
+        title = { Text(title, color = Sys.Text, fontFamily = Sys.Mono, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 labels.forEachIndexed { i, label ->
-                    val shape = RoundedCornerShape(12.dp)
-                    Box(Modifier.fillMaxWidth().border(1.dp, Sys.CyanDim, shape).padding(12.dp)) {
+                    val shape = RoundedCornerShape(14.dp)
+                    Box(Modifier.fillMaxWidth().background(Sys.Bg.copy(alpha = 0.4f), shape).border(1.dp, Sys.CyanDim, shape).padding(14.dp)) {
                         if (values[i].isEmpty()) Text(label, color = Sys.Dim, fontSize = 15.sp)
                         BasicTextField(values[i], { values[i] = it }, singleLine = true,
-                            textStyle = TextStyle(color = Sys.Text, fontSize = 15.sp),
+                            textStyle = TextStyle(color = Sys.Text, fontSize = 15.sp, fontFamily = Sys.Body),
                             cursorBrush = SolidColor(Sys.Cyan), modifier = Modifier.fillMaxWidth())
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onDone(values.toList()) }) { Text("Save", color = Sys.Cyan) } },
+        confirmButton = { TextButton(onClick = { onDone(values.toList()) }) { Text("Save", color = Sys.Cyan, fontWeight = FontWeight.Bold) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = Sys.Dim) } },
     )
 }

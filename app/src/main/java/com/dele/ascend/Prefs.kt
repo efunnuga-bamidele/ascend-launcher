@@ -99,6 +99,55 @@ class Prefs(context: Context) {
         get() = str("place", WeatherApi.DEFAULT_PLACE)
         set(v) = put("place", v)
 
+    /** Space around each icon in dp. */
+    var iconGap: Int
+        get() = sp.getInt("iconGap", 10)
+        set(v) = sp.edit().putInt("iconGap", v).apply()
+
+    /** Package of the chosen icon pack, or "" for ASCEND's own icon styles. */
+    var iconPack: String
+        get() = str("iconPack", "")
+        set(v) = put("iconPack", v)
+
+    var font: String
+        get() = str("font", "THEME")
+        set(v) = put("font", v)
+
+    /** SLIDE, DEPTH, ZOOM, FADE or CUBE */
+    var transition: String
+        get() = str("transition", "DEPTH")
+        set(v) = put("transition", v)
+
+    /** driving, walking, transit or bicycling */
+    var travelMode: String
+        get() = str("travelMode", "driving")
+        set(v) = put("travelMode", v)
+
+    var doubleTapLock: Boolean
+        get() = sp.getBoolean("dtLock", false)
+        set(v) = sp.edit().putBoolean("dtLock", v).apply()
+
+    /** "bg,panel,accent,accent2,light" for the theme made from your wallpaper. */
+    var customTheme: String
+        get() = str("customTheme", "")
+        set(v) = put("customTheme", v)
+
+    /** Your own order of apps in one place (home, a folder, the dock …). */
+    fun order(place: String): List<String> = lines("order_$place")
+    fun setOrder(place: String, keys: List<String>) = putLines("order_$place", keys)
+
+    /** A folder's display name, if you renamed it. */
+    fun alias(folder: String): String? = sp.getString("alias_$folder", null)
+    fun setAlias(folder: String, name: String) = put("alias_$folder", name)
+
+    var recents: List<String>
+        get() = lines("recents")
+        set(v) = putLines("recents", v)
+
+    var widgetOrder: List<String>
+        get() = lines("widgetOrder")
+        set(v) = putLines("widgetOrder", v)
+
     var hiddenWidgets: Set<String>
         get() = lines("hiddenWidgets").toSet()
         set(v) = putLines("hiddenWidgets", v.toList())

@@ -4,6 +4,17 @@ A home-screen launcher for the Poco X7 (HyperOS / Android 14+), in a sci‑fi "S
 Once set as the default Home app it takes over the home screen, starts automatically after every
 reboot, and the Home button or gesture always returns to it.
 
+## New in v5
+- **Arrange apps your way**: hold an app and drag it, on the home row, dock, loadouts and inside folders. Hold and let go for the app menu.
+- **Rename folders**: open a folder and tap ✎ Rename.
+- **Full settings screen** with tabs: Look, Icons, Wallpaper, Widgets, Lock, Home, About.
+- **47 themes** in four groups: Professional, Code editors (Dracula, One Dark, Monokai, Nord, Solarized, GitHub, Tokyo Night, Gruvbox, Catppuccin, VS Code), Anime style and Sci-fi, plus a theme made from your own wallpaper.
+- **9 icon styles x 6 shapes**, icon size and spacing sliders, and support for Play Store icon packs.
+- **8 font styles** and **5 page transitions** (slide, depth, fade, cube, zoom).
+- **Wallpapers**: download new ones, links to wallpaper sites, 8 artwork designs, and set the phone's own home / lock-screen wallpaper.
+- **New widgets**: Clock & alarms, a tidier Weather widget, Heads-up alerts (ice, wind, rain, UV, battery, storage, next event, offline) and Navigate (travel mode, saved places, recent trips, nearby).
+- **Lock options**: 6 cover-screen styles, double-tap to lock, Lock now, and shortcuts to the phone's own lock-screen settings. Widgets can be reordered.
+
 ## New in v4
 - Tasks can be removed (✕), and finished ones cleared.
 - **Time & weather follow your location** (town level, after you allow it): feels-like, rain chance, wind,

@@ -19,12 +19,12 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
 
-data class HourPoint(val time: String, val temp: Int, val rain: Int)
+data class HourPoint(val time: String, val temp: Int, val rain: Int, val code: Int)
 
 data class Weather(
     val temp: Int, val feels: Int, val high: Int, val low: Int, val label: String,
     val humidity: Int, val wind: Int, val rainChance: Int, val uv: Int,
-    val sunrise: String, val sunset: String, val hours: List<HourPoint>,
+    val sunrise: String, val sunset: String, val hours: List<HourPoint>, val code: Int,
 )
 
 private fun download(url: String): String? {
@@ -47,7 +47,7 @@ object WeatherApi {
         val body = download(
             "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
                 "&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code" +
-                "&hourly=temperature_2m,precipitation_probability" +
+                "&hourly=temperature_2m,precipitation_probability,weather_code" +
                 "&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max" +
                 "&forecast_days=2&timezone=auto&wind_speed_unit=mph"
         ) ?: return@runCatching null
@@ -60,8 +60,9 @@ object WeatherApi {
             val hourly = json.getJSONObject("hourly")
             val temps = hourly.getJSONArray("temperature_2m")
             val rains = hourly.getJSONArray("precipitation_probability")
+            val codes = hourly.getJSONArray("weather_code")
             (start until start + 6).map { i ->
-                HourPoint("%02d:00".format(i % 24), temps.getDouble(i).roundToInt(), rains.optInt(i, 0))
+                HourPoint("%02d:00".format(i % 24), temps.getDouble(i).roundToInt(), rains.optInt(i, 0), codes.optInt(i, 0))
             }
         }.getOrDefault(emptyList())
         Weather(
@@ -77,8 +78,21 @@ object WeatherApi {
             sunrise = daily.getJSONArray("sunrise").optString(0, "").substringAfter('T'),
             sunset = daily.getJSONArray("sunset").optString(0, "").substringAfter('T'),
             hours = hours,
+            code = cur.getInt("weather_code"),
         )
     }.getOrNull()
+
+    /** A small picture for a weather code. */
+    fun symbol(code: Int): String = when (code) {
+        0 -> "☀️"
+        1, 2 -> "⛅"
+        3 -> "☁️"
+        45, 48 -> "🌫️"
+        in 51..67, in 80..82 -> "🌧️"
+        in 71..77, 85, 86 -> "❄️"
+        in 95..99 -> "⛈️"
+        else -> "🌡️"
+    }
 
     private fun describe(code: Int): String = when (code) {
         0 -> "Clear"
@@ -157,7 +171,7 @@ object NewsApi {
             ?.replace("&apos;", "'")?.replace("&lt;", "<")?.replace("&gt;", ">")?.trim()
 }
 
-data class AgendaItem(val title: String, val time: String)
+data class AgendaItem(val title: String, val time: String, val location: String, val begin: Long)
 
 /** Reads the next events from the phone's own calendar (only after you allow it). */
 object Agenda {
@@ -174,7 +188,7 @@ object Agenda {
             val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().also {
                 ContentUris.appendId(it, now); ContentUris.appendId(it, end)
             }.build()
-            val cols = arrayOf(CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN, CalendarContract.Instances.ALL_DAY)
+            val cols = arrayOf(CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN, CalendarContract.Instances.ALL_DAY, CalendarContract.Instances.EVENT_LOCATION)
             val out = mutableListOf<AgendaItem>()
             ctx.contentResolver.query(uri, cols, null, null, CalendarContract.Instances.BEGIN + " ASC")?.use { cur ->
                 val today = LocalDate.now()
@@ -183,7 +197,7 @@ object Agenda {
                     val begin = Instant.ofEpochMilli(cur.getLong(1)).atZone(zone)
                     val day = if (begin.toLocalDate() == today) "Today" else "Tomorrow"
                     val time = if (cur.getInt(2) == 1) "$day · all day" else "$day ${begin.format(DateTimeFormatter.ofPattern("HH:mm"))}"
-                    out += AgendaItem(title, time)
+                    out += AgendaItem(title, time, cur.getString(3)?.trim() ?: "", cur.getLong(1))
                 }
             }
             out.toList()
