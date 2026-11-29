@@ -585,25 +585,25 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
 
     // ── Settings (v5) ────────────────────────────────────────────
 
-    fun setIconStyle(v: String) { iconStyle = v; prefs.iconStyle = v; refreshApps() }
-    fun setIconShape(v: String) { iconShape = v; prefs.iconShape = v; refreshApps() }
+    fun pickIconStyle(v: String) { iconStyle = v; prefs.iconStyle = v; refreshApps() }
+    fun pickIconShape(v: String) { iconShape = v; prefs.iconShape = v; refreshApps() }
     fun setIconSize(v: Int) { Sys.iconSize = v; prefs.iconSize = v }
     fun setIconGap(v: Int) { Sys.iconGap = v; prefs.iconGap = v }
-    fun setIconPack(pkg: String) { iconPack = pkg; prefs.iconPack = pkg; refreshApps() }
+    fun pickIconPack(pkg: String) { iconPack = pkg; prefs.iconPack = pkg; refreshApps() }
     fun reloadIconPacks() { iconPacks = IconPacks.installed(getApplication()) }
     fun setFont(v: String) { Sys.font = v; prefs.font = v }
-    fun setTransition(v: String) { transition = v; prefs.transition = v }
-    fun setWallpaperMode(v: String) { wallpaperMode = v; prefs.wallpaperMode = v }
-    fun setArt(v: Int) { art = v; prefs.art = v }
+    fun pickTransition(v: String) { transition = v; prefs.transition = v }
+    fun pickWallpaperMode(v: String) { wallpaperMode = v; prefs.wallpaperMode = v }
+    fun pickArt(v: Int) { art = v; prefs.art = v }
     fun setCover(v: String) { coverStyle = v; prefs.coverStyle = v }
-    fun setTravelMode(v: String) { travelMode = v; prefs.travelMode = v }
+    fun pickTravelMode(v: String) { travelMode = v; prefs.travelMode = v }
     fun toggleDoubleTapLock() { doubleTapLock = !doubleTapLock; prefs.doubleTapLock = doubleTapLock }
 
     fun removeWallpaperImages() {
         prefs.wallpaperUris = emptyList()
         wallBitmaps = emptyList()
         wallpapers = emptyList()
-        if (wallpaperMode == "PAGES" || wallpaperMode == "SLIDESHOW") setWallpaperMode("THEME")
+        if (wallpaperMode == "PAGES" || wallpaperMode == "SLIDESHOW") pickWallpaperMode("THEME")
     }
 
     /** Downloads a free high-quality photo (picsum.photos) and adds it to your wallpapers. */
@@ -626,7 +626,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (file == null) { systemMessage = "Could not download a wallpaper. Check your connection."; return@launch }
             prefs.wallpaperUris = (listOf(Uri.fromFile(file).toString()) + prefs.wallpaperUris).take(8)
-            if (wallpaperMode != "PAGES" && wallpaperMode != "SLIDESHOW") setWallpaperMode("PAGES")
+            if (wallpaperMode != "PAGES" && wallpaperMode != "SLIDESHOW") pickWallpaperMode("PAGES")
             loadWallpapers()
             systemMessage = "New wallpaper added"
         }

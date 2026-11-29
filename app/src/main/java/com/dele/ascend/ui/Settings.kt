@@ -157,7 +157,7 @@ private fun ColumnScope.LookTab(vm: LauncherViewModel) {
         }
     }
     SystemPanel("Page transition") {
-        Choices(TRANSITIONS, vm.transition) { vm.setTransition(it) }
+        Choices(TRANSITIONS, vm.transition) { vm.pickTransition(it) }
         Spacer(Modifier.height(6.dp))
         Text("How the screens move when you swipe between them.", color = Sys.Dim, fontSize = 12.sp)
     }
@@ -189,9 +189,9 @@ private fun ColumnScope.IconsTab(vm: LauncherViewModel) {
     }
     SystemPanel("Icon design") {
         Label("Style")
-        Choices(IconStyler.styles.map { it to nice(it) }, vm.iconStyle) { vm.setIconStyle(it) }
+        Choices(IconStyler.styles.map { it to nice(it) }, vm.iconStyle) { vm.pickIconStyle(it) }
         Label("Shape")
-        Choices(IconStyler.shapes.map { it to nice(it) }, vm.iconShape) { vm.setIconShape(it) }
+        Choices(IconStyler.shapes.map { it to nice(it) }, vm.iconShape) { vm.pickIconShape(it) }
     }
     SystemPanel("Size & spacing") {
         Stepper("Icon size", Sys.iconSize.toFloat(), 44f..76f, 7, "${Sys.iconSize} dp") { vm.setIconSize((it / 4).roundToInt() * 4) }
@@ -200,7 +200,7 @@ private fun ColumnScope.IconsTab(vm: LauncherViewModel) {
     SystemPanel("Icon packs", trailing = "${vm.iconPacks.size} installed") {
         Text("Icon packs from the Play Store replace your app icons with a whole designed set.", color = Sys.Dim, fontSize = 13.sp)
         Spacer(Modifier.height(8.dp))
-        Choices(listOf("" to "ASCEND designs") + vm.iconPacks.map { it.pkg to it.label }, vm.iconPack) { vm.setIconPack(it) }
+        Choices(listOf("" to "ASCEND designs") + vm.iconPacks.map { it.pkg to it.label }, vm.iconPack) { vm.pickIconPack(it) }
         Spacer(Modifier.height(8.dp))
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("Free packs" to "icon pack free", "Anime" to "anime icon pack", "Sci-fi" to "neon icon pack",
@@ -218,10 +218,10 @@ private fun ColumnScope.WallpaperTab(vm: LauncherViewModel, actions: HostActions
     val ctx = LocalContext.current
     SystemPanel("Launcher background") {
         Choices(listOf("THEME" to "Theme art", "PAGES" to "My images (per page)", "SLIDESHOW" to "Slideshow",
-            "SYSTEM" to "Phone wallpaper", "HIDDEN" to "Plain colour"), vm.wallpaperMode) { vm.setWallpaperMode(it) }
+            "SYSTEM" to "Phone wallpaper", "HIDDEN" to "Plain colour"), vm.wallpaperMode) { vm.pickWallpaperMode(it) }
         if (vm.wallpaperMode == "THEME") {
             Label("Artwork")
-            Choices(listOf("-1" to "Theme default") + ART_NAMES.mapIndexed { i, n -> "$i" to n }, "${vm.art}") { vm.setArt(it.toInt()) }
+            Choices(listOf("-1" to "Theme default") + ART_NAMES.mapIndexed { i, n -> "$i" to n }, "${vm.art}") { vm.pickArt(it.toInt()) }
         }
     }
     SystemPanel("Images", trailing = "${vm.wallpapers.size}/8") {
@@ -346,7 +346,7 @@ private fun ColumnScope.HomeTab(vm: LauncherViewModel, actions: HostActions, onE
     SystemPanel("Navigation") {
         Label("Default travel mode")
         Choices(listOf("driving" to "🚗 Drive", "walking" to "🚶 Walk", "transit" to "🚆 Transit", "bicycling" to "🚲 Cycle"),
-            vm.travelMode) { vm.setTravelMode(it) }
+            vm.travelMode) { vm.pickTravelMode(it) }
     }
     SystemPanel("Arranging apps") {
         Text("• Long-press an app and drag it to move it.\n• Long-press and let go for the app menu.\n• Open a folder and tap ✎ to rename it.",

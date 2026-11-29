@@ -322,7 +322,7 @@ fun NavigateWidget(vm: LauncherViewModel, onWhereTo: () -> Unit, onAddPlace: () 
     val modeLabel = MODES.firstOrNull { it.first == vm.travelMode }?.second ?: "🚗 Drive"
     SystemPanel("Navigate", trailing = modeLabel, onTrailing = {
         val i = MODES.indexOfFirst { it.first == vm.travelMode }
-        vm.setTravelMode(MODES[(i + 1) % MODES.size].first)
+        vm.pickTravelMode(MODES[(i + 1) % MODES.size].first)
     }) {
         Box(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(Sys.Text.copy(alpha = 0.07f))
