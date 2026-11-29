@@ -330,7 +330,7 @@ private fun ColumnScope.LockTab(vm: LauncherViewModel, onClose: () -> Unit) {
             color = Sys.Dim, fontSize = 13.sp)
         Spacer(Modifier.height(4.dp))
         ActionLine("PIN, pattern & fingerprint  ›") { startSafely(ctx, Intent(Settings.ACTION_SECURITY_SETTINGS)) }
-        ActionLine("Lock screen notifications  ›") { startSafely(ctx, Intent(Settings.ACTION_NOTIFICATION_SETTINGS)) }
+        ActionLine("Lock screen notifications  ›") { startSafely(ctx, Intent("android.settings.NOTIFICATION_SETTINGS")) }
         ActionLine("Screen timeout & always-on  ›") { startSafely(ctx, Intent(Settings.ACTION_DISPLAY_SETTINGS)) }
         Text("To change the lock-screen picture, use Wallpaper › Phone wallpaper › Lock screen.", color = Sys.Dim, fontSize = 12.sp)
     }
