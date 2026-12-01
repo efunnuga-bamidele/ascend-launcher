@@ -11,6 +11,8 @@ reboot, and the Home button or gesture always returns to it.
   **Honor Magic** (Magic Capsule live status, centred thin clock) and **Xiaomi Hyper** (bold stacked clock), plus ASCEND's own Command centre.
 - 10 new themes in the "Phone styles" group.
 - The Command-centre bottom bar now shows on the home page only; other pages keep the page dots and Search.
+- **Wallpapers from the Themes app now show**: when you apply a wallpaper in the Themes / Wallpaper app (or Built-in wallpapers), ASCEND switches to your phone wallpaper with only a light shade over it.
+- Settings is now solid: taps can no longer reach apps behind it.
 - New options: pull-down action (notifications or search) and hide app names under icons.
 - Updates are published to github.com/efunnuga-bamidele/ascend-launcher-releases; ASCEND shows "Update available" when a new one is out.
 

@@ -296,4 +296,9 @@ class Prefs(context: Context) {
     var showLabels: Boolean
         get() = sp.getBoolean("showLabels", true)
         set(v) = sp.edit().putBoolean("showLabels", v).apply()
+
+    /** Last phone wallpaper id seen, to notice when you change it in the Themes app. -2 = never checked. */
+    var lastWallId: Int
+        get() = sp.getInt("lastWallId", -2)
+        set(v) = sp.edit().putInt("lastWallId", v).apply()
 }

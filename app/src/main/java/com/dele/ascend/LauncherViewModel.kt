@@ -170,6 +170,29 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     private var iconStamp: Long? = null
     private val coloursListener = WallpaperManager.OnColorsChangedListener { _, which ->
         if (followPhone && (which and WallpaperManager.FLAG_SYSTEM) != 0) matchPhoneTheme(Sys.theme.light, quiet = true)
+        if ((which and WallpaperManager.FLAG_SYSTEM) != 0) checkPhoneWallpaperChanged()
+    }
+
+    private fun phoneWallpaperId(): Int = runCatching {
+        WallpaperManager.getInstance(getApplication()).getWallpaperId(WallpaperManager.FLAG_SYSTEM)
+    }.getOrDefault(-1)
+
+    /** Remember the current phone wallpaper so a wallpaper ASCEND sets itself doesn't count as a change. */
+    private fun notePhoneWallpaper() { prefs.lastWallId = phoneWallpaperId() }
+
+    /**
+     * When you apply a wallpaper in the Themes / Wallpaper app, ASCEND switches to showing it
+     * (instead of keeping its own artwork on top of it).
+     */
+    fun checkPhoneWallpaperChanged() {
+        val id = phoneWallpaperId()
+        if (id < 0) return
+        val last = prefs.lastWallId
+        prefs.lastWallId = id
+        if (last != -2 && last != id && wallpaperMode != "SYSTEM") {
+            pickWallpaperMode("SYSTEM")
+            systemMessage = "Showing your new phone wallpaper"
+        }
     }
     var isDefaultHome by mutableStateOf(true)
     var systemMessage by mutableStateOf<String?>(null)
@@ -810,6 +833,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onResumed() {
         resumeCount++
+        checkPhoneWallpaperChanged()
         if (followPhone) matchPhoneTheme(Sys.theme.light, quiet = true)
         if (iconPack == HyperTheme.ICONS_ID) {
             val stamp = HyperTheme.iconFile()?.lastModified()
@@ -862,10 +886,12 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                         else -> WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK
                     }
                     file.inputStream().use { WallpaperManager.getInstance(ctx).setStream(it, null, true, flags) }
+                    notePhoneWallpaper()
                     true
                 }.getOrDefault(false)
             }
-            systemMessage = if (ok) "Wallpaper set on your phone" else "The phone did not accept that wallpaper."
+            if (ok && target != "LOCK") pickWallpaperMode("SYSTEM")
+            systemMessage = if (ok) "Wallpaper set on your phone and home screen" else "The phone did not accept that wallpaper."
         }
     }
 
@@ -1008,6 +1034,7 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                         else -> WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK
                     }
                     WallpaperManager.getInstance(ctx).setBitmap(bmp, null, true, flags)
+                    notePhoneWallpaper()
                     true
                 }.getOrDefault(false)
             }

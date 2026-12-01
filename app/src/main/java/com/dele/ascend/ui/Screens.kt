@@ -1,5 +1,7 @@
 package com.dele.ascend.ui
 
+import androidx.compose.ui.graphics.Color
+
 import android.app.Activity
 import android.app.SearchManager
 import android.content.Intent
@@ -163,6 +165,11 @@ fun AscendApp(vm: LauncherViewModel, actions: HostActions) {
     val wallpaperScrim = when {
         vm.wallpaperMode == "HIDDEN" -> SolidColor(Sys.Bg)
         vm.wallpaperMode == "THEME" -> SolidColor(Sys.Bg.copy(alpha = if (Sys.theme.pro) 0.12f else 0.22f))
+        // Your phone's own wallpaper: only a light shade so the picture you chose is clearly visible.
+        vm.wallpaperMode == "SYSTEM" -> Brush.verticalGradient(listOf(
+            Sys.Bg.copy(alpha = if (Sys.theme.light) 0.30f else 0.32f), Color.Transparent,
+            Sys.Bg.copy(alpha = if (Sys.theme.light) 0.35f else 0.40f),
+        ))
         Sys.theme.light -> Brush.verticalGradient(listOf(
             Sys.Bg.copy(alpha = 0.87f), Sys.Bg.copy(alpha = 0.66f), Sys.Bg.copy(alpha = 0.83f),
         ))
@@ -175,7 +182,7 @@ fun AscendApp(vm: LauncherViewModel, actions: HostActions) {
         Box(Modifier.fillMaxSize()) {
             WallpaperLayer(vm, pager.currentPage)
             Box(Modifier.fillMaxSize().background(wallpaperScrim))
-            Backdrop()
+            if (vm.wallpaperMode != "SYSTEM") Backdrop()
             if (vm.showCover) CoverScreen(vm)
             else Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
                 HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth(), beyondViewportPageCount = 1) { page ->
