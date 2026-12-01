@@ -11,6 +11,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -78,9 +80,7 @@ fun FolderDialog(folder: String, vm: LauncherViewModel, onLong: (AppEntry) -> Un
         text = {
             Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
                 if (apps.isEmpty()) Text("This folder is empty. Tap “Add or remove apps”.", color = Sys.Dim, fontSize = 14.sp)
-                else Text("Hold and drag an app to move it.", color = Sys.Dim, fontSize = 12.sp)
-                Spacer(Modifier.height(6.dp))
-                AppGrid(apps, onClick = { vm.launch(it); onDismiss() }, onLong = onLong, size = minOf(Sys.iconSize, 56), cols = 4,
+                AppGrid(apps, onClick = { vm.launch(it); onDismiss() }, onLong = onLong, size = minOf(Sys.iconSize, 56), cols = 3,
                     onMove = { from, to -> vm.move("folder_$folder", apps, from, to) })
                 Spacer(Modifier.height(6.dp))
                 ActionLine("Add or remove apps", color = Sys.Cyan) { onAddApps() }
@@ -120,13 +120,20 @@ fun AppPickerDialog(folder: String, vm: LauncherViewModel, onDismiss: () -> Unit
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AppActionsDialog(app: AppEntry, vm: LauncherViewModel, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Sys.Panel,
-        title = { DialogTitle(app.label) },
+        shape = RoundedCornerShape(27.dp),
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Image(app.icon, contentDescription = null, modifier = Modifier.size(38.dp))
+                DialogTitle(app.label)
+            }
+        },
         text = {
             Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
                 val mode = vm.currentMode(java.time.LocalDateTime.now())
@@ -139,9 +146,9 @@ fun AppActionsDialog(app: AppEntry, vm: LauncherViewModel, onDismiss: () -> Unit
                 }
                 Caption("Move to folder")
                 Spacer(Modifier.height(6.dp))
-                vm.folderNames().chunked(3).forEach { row ->
-                    Row(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        row.forEach { f -> Chip(vm.folderName(f), highlight = f == app.folder) { vm.setFolder(app, f); onDismiss() } }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    vm.folderNames().forEach { f ->
+                        Chip(vm.folderName(f), highlight = f == app.folder) { vm.setFolder(app, f); onDismiss() }
                     }
                 }
                 ActionLine("App info") {

@@ -1,10 +1,27 @@
 package com.dele.ascend
 
 import android.content.Context
+import com.dele.ascend.ui.Themes
 
 /** Everything ASCEND remembers lives on the phone, in private app storage. */
 class Prefs(context: Context) {
     private val sp = context.getSharedPreferences("ascend", Context.MODE_PRIVATE)
+
+    init {
+        // v9 "Dusk": switch to the new look once, then your own choices are kept.
+        if (!sp.getBoolean("duskApplied", false)) {
+            sp.edit()
+                .putString("theme", Themes.DEFAULT_ID)
+                .putString("iconStyle", "ORIGINAL")
+                .putString("iconShape", "SQUIRCLE")
+                .putString("wallMode", "THEME")
+                .putInt("iconGap", 7)
+                .putInt("art", -1)
+                .putBoolean("followPhone", false)
+                .putBoolean("duskApplied", true)
+                .apply()
+        }
+    }
 
     private fun str(key: String, def: String) = sp.getString(key, def) ?: def
     private fun put(key: String, v: String) = sp.edit().putString(key, v).apply()
@@ -42,20 +59,20 @@ class Prefs(context: Context) {
 
     // ── Look ──
     var themeId: String
-        get() = str("theme", "monarch")
+        get() = str("theme", Themes.DEFAULT_ID)
         set(v) = put("theme", v)
 
     var iconStyle: String
-        get() = str("iconStyle", "GLOSS")
+        get() = str("iconStyle", "ORIGINAL")
         set(v) = put("iconStyle", v)
 
     var iconShape: String
-        get() = str("iconShape", "ROUNDED")
+        get() = str("iconShape", "SQUIRCLE")
         set(v) = put("iconShape", v)
 
-    /** SYSTEM, PAGES (one of your images per page), SLIDESHOW or HIDDEN */
+    /** THEME, SYSTEM, PAGES (one of your images per page), SLIDESHOW or HIDDEN */
     var wallpaperMode: String
-        get() = str("wallMode", "SYSTEM")
+        get() = str("wallMode", "THEME")
         set(v) = put("wallMode", v)
 
     var wallpaperUris: List<String>
@@ -101,7 +118,7 @@ class Prefs(context: Context) {
 
     /** Space around each icon in dp. */
     var iconGap: Int
-        get() = sp.getInt("iconGap", 10)
+        get() = sp.getInt("iconGap", 7)
         set(v) = sp.edit().putInt("iconGap", v).apply()
 
     /** Package of the chosen icon pack, or "" for ASCEND's own icon styles. */

@@ -23,9 +23,12 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -55,16 +58,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -101,12 +112,12 @@ private const val PAGE_WORKSHOP = 1
 private const val PAGE_APPS = 2
 private const val PAGE_SYSTEM = 3
 private const val PAGE_SEARCH = 4
-private const val PAGES = 5
+private val pageNames = listOf("Home", "Workshop", "Folders", "Progress", "App Library")
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AscendApp(vm: LauncherViewModel, actions: HostActions) {
-    val pager = rememberPagerState(pageCount = { PAGES })
+    val pager = rememberPagerState(pageCount = { pageNames.size })
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
     var query by remember { mutableStateOf("") }
@@ -122,7 +133,9 @@ fun AscendApp(vm: LauncherViewModel, actions: HostActions) {
 
     // Pressing Home always brings you back to the first page with everything closed.
     LaunchedEffect(vm.homeSignal) {
-        query = ""; selected = null; folder = null; pickFor = null; showControl = false; managePlaces = false; ask = ""; renaming = null; vm.arranging = false
+        query = ""; selected = null; folder = null; pickFor = null; showControl = false; managePlaces = false; ask = ""; renaming = null
+        wantSearch = false
+        vm.arranging = false
         if (vm.homeSignal > 0) vm.slide++
         pager.animateScrollToPage(PAGE_HOME)
     }
@@ -143,48 +156,45 @@ fun AscendApp(vm: LauncherViewModel, actions: HostActions) {
         }
     }
 
-    val scrim = when {
-        vm.wallpaperMode == "HIDDEN" -> 1f
-        vm.wallpaperMode == "THEME" -> 0.22f
-        Sys.theme.light -> 0.66f
-        else -> 0.45f
+    val wallpaperScrim = when {
+        vm.wallpaperMode == "HIDDEN" -> SolidColor(Sys.Bg)
+        vm.wallpaperMode == "THEME" -> SolidColor(Sys.Bg.copy(alpha = if (Sys.theme.pro) 0.12f else 0.22f))
+        Sys.theme.light -> Brush.verticalGradient(listOf(
+            Sys.Bg.copy(alpha = 0.87f), Sys.Bg.copy(alpha = 0.66f), Sys.Bg.copy(alpha = 0.83f),
+        ))
+        else -> Brush.verticalGradient(listOf(
+            Sys.Bg.copy(alpha = 0.76f), Sys.Bg.copy(alpha = 0.44f), Sys.Bg.copy(alpha = 0.72f),
+        ))
     }
+    val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     ProvideTextStyle(LocalTextStyle.current.copy(fontFamily = Sys.Body)) {
-    Box(Modifier.fillMaxSize()) {
-        WallpaperLayer(vm, pager.currentPage)
-        Box(Modifier.fillMaxSize().background(Sys.Bg.copy(alpha = scrim)))
-        Backdrop()
-        if (vm.showCover) CoverScreen(vm)
-        else Column(Modifier.fillMaxSize().systemBarsPadding()) {
-            HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth(), beyondViewportPageCount = 1) { page ->
-                Box(Modifier.fillMaxSize().pageTransition(pager, page, vm.transition)) {
-                when (page) {
-                    PAGE_HOME -> HomePage(vm, actions, onLong = { selected = it }, onControl = { showControl = true },
-                        onAsk = { ask = it }, onManagePlaces = { managePlaces = true }, onSystem = { goTo(PAGE_SYSTEM) })
-                    PAGE_WORKSHOP -> WorkshopPage(vm, onLong = { selected = it })
-                    PAGE_APPS -> FoldersPage(vm, onLong = { selected = it }, onFolder = { folder = it }, onNewFolder = { ask = "folder" })
-                    PAGE_SYSTEM -> SystemPage(vm, onControl = { showControl = true }, onEditName = { ask = "name" })
-                    else -> SearchPage(vm, query, { query = it }, visible = pager.currentPage == PAGE_SEARCH, onSettings = { showControl = true },
-                        wantFocus = wantSearch, onFocused = { wantSearch = false }, onLong = { selected = it })
+        Box(Modifier.fillMaxSize()) {
+            WallpaperLayer(vm, pager.currentPage)
+            Box(Modifier.fillMaxSize().background(wallpaperScrim))
+            Backdrop()
+            if (vm.showCover) CoverScreen(vm)
+            else Column(Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
+                HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth(), beyondViewportPageCount = 1) { page ->
+                    Box(Modifier.fillMaxSize().pageTransition(pager, page, vm.transition)) {
+                        when (page) {
+                            PAGE_HOME -> HomePage(vm, actions, onLong = { selected = it }, onControl = { showControl = true },
+                                onAsk = { ask = it }, onManagePlaces = { managePlaces = true }, onSystem = { goTo(PAGE_SYSTEM) })
+                            PAGE_WORKSHOP -> WorkshopPage(vm, onLong = { selected = it })
+                            PAGE_APPS -> FoldersPage(vm, onLong = { selected = it }, onFolder = { folder = it }, onNewFolder = { ask = "folder" })
+                            PAGE_SYSTEM -> SystemPage(vm, onControl = { showControl = true }, onEditName = { ask = "name" })
+                            else -> SearchPage(vm, query, { query = it }, visible = pager.settledPage == PAGE_SEARCH, onSettings = { showControl = true },
+                                wantFocus = wantSearch, onFocused = { wantSearch = false }, onLong = { selected = it })
+                        }
+                    }
                 }
+                if (!keyboardOpen) {
+                    PageControls(pager.currentPage, goTo) { wantSearch = true; goTo(PAGE_SEARCH) }
+                    Dock(vm, onLong = { selected = it })
                 }
             }
-            // Page dots + search pill
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically) {
-                repeat(PAGES) { i ->
-                    val on = pager.currentPage == i
-                    Box(Modifier.padding(horizontal = 4.dp).size(if (on) 8.dp else 6.dp).clip(CircleShape)
-                        .background(if (on) Sys.Cyan else Sys.Dim.copy(alpha = 0.6f)).clickable { goTo(i) })
-                }
-                Spacer(Modifier.width(12.dp))
-                Chip("⌕  Search") { wantSearch = true; goTo(PAGE_SEARCH) }
-            }
-            Dock(vm, onLong = { selected = it })
+            if (showControl) SettingsScreen(vm, actions, onEditName = { ask = "name" }, onClose = { showControl = false })
+            SystemToast(vm)
         }
-        if (showControl) SettingsScreen(vm, actions, onEditName = { ask = "name" }, onClose = { showControl = false })
-        SystemToast(vm)
-    }
     }
 
     folder?.let { f ->
@@ -224,6 +234,39 @@ fun AscendApp(vm: LauncherViewModel, actions: HostActions) {
     }
 }
 
+@Composable
+private fun PageControls(currentPage: Int, goTo: (Int) -> Unit, onSearch: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        pageNames.forEachIndexed { index, name ->
+            val active = currentPage == index
+            Box(
+                Modifier.width(32.dp).height(44.dp).clip(CircleShape)
+                    .semantics { contentDescription = name; selected = active }
+                    .clickable(role = Role.Tab) { goTo(index) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.size(if (active) 8.dp else 5.dp).clip(CircleShape)
+                    .background(Sys.Text.copy(alpha = if (active) 1f else 0.48f)))
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        Row(
+            Modifier.heightIn(min = 38.dp).clip(CircleShape).background(Sys.Panel.copy(alpha = 0.8f))
+                .border(1.dp, Sys.Text.copy(alpha = 0.13f), CircleShape)
+                .clickable(role = Role.Button, onClick = onSearch).padding(horizontal = 12.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SearchGlyph(Sys.Text, Modifier.size(13.dp))
+            Text("Search", color = Sys.Text, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        }
+    }
+}
+
 /** Your own pictures as the background: one per page, or a slideshow. */
 @Composable
 private fun WallpaperLayer(vm: LauncherViewModel, page: Int) {
@@ -244,18 +287,23 @@ private fun WallpaperLayer(vm: LauncherViewModel, page: Int) {
 private fun Dock(vm: LauncherViewModel, onLong: (AppEntry) -> Unit) {
     val dock = vm.dock()
     if (dock.isEmpty()) return
-    val shape = RoundedCornerShape(28.dp)
+    val shape = RoundedCornerShape(31.dp)
     Row(
-        Modifier.padding(horizontal = 14.dp, vertical = 6.dp).fillMaxWidth().clip(shape)
-            .background(Sys.Panel.copy(alpha = 0.6f)).border(1.dp, Sys.Text.copy(alpha = 0.12f), shape)
-            .padding(horizontal = 6.dp, vertical = 2.dp),
+        Modifier.padding(start = 15.dp, end = 15.dp, top = 1.dp, bottom = 7.dp).fillMaxWidth()
+            .shadow(8.dp, shape).clip(shape)
+            .background(Brush.verticalGradient(listOf(
+                Sys.Text.copy(alpha = if (Sys.theme.light) 0.07f else 0.20f),
+                Sys.Panel.copy(alpha = 0.85f),
+            )))
+            .border(1.dp, Sys.Text.copy(alpha = 0.22f), shape)
+            .padding(horizontal = 9.dp, vertical = 3.dp),
     ) {
         AppGrid(dock, onClick = { vm.launch(it) }, onLong = onLong, size = minOf(Sys.iconSize, 58), cols = dock.size,
             showLabel = false, onMove = { from, to -> vm.move("dock", dock, from, to) })
     }
 }
 
-private val pagePadding = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+private val pagePadding = Modifier.padding(horizontal = 17.dp, vertical = 10.dp)
 
 /** Page 1: widgets, plus one row of your most important apps (Maps first). */
 @Composable
@@ -280,9 +328,8 @@ private fun HomePage(
     val startArranging = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); vm.arranging = true }
     val pullPx = with(LocalDensity.current) { 110.dp.toPx() }
     val pull = remember(pullPx) { PullDownForNotifications(pullPx) { ScreenLock.openNotifications(ctx) } }
-    Box(Modifier.fillMaxSize().nestedScroll(pull)) {
     Column(
-        Modifier.fillMaxSize()
+        Modifier.fillMaxSize().nestedScroll(pull)
             .pointerInput(lockOnDoubleTap) {
                 detectTapGestures(
                     onDoubleTap = if (lockOnDoubleTap) ({ _ -> if (!ScreenLock.lock(ctx)) vm.showLockSetup = true }) else null,
@@ -293,19 +340,25 @@ private fun HomePage(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         val greeting = when (now.hour) { in 5..11 -> "Good morning"; in 12..17 -> "Good afternoon"; else -> "Good evening" }
-        Column(Modifier.padding(horizontal = 4.dp)) {
-            Text("$greeting, ${vm.playerName.lowercase().replaceFirstChar { it.uppercase() }}", color = Sys.Text,
-                fontFamily = Sys.Mono, fontSize = 22.sp, fontWeight = FontWeight.Bold, style = labelStyle())
-            Text(now.format(DateTimeFormatter.ofPattern("EEEE d MMMM")), color = Sys.Dim, fontFamily = Sys.Mono,
-                fontSize = 13.sp, style = labelStyle())
+        Row(Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 3.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(now.format(DateTimeFormatter.ofPattern("EEEE, d MMMM")), color = Sys.Dim,
+                    fontSize = 13.sp, fontWeight = FontWeight.Medium, style = labelStyle())
+                Text("$greeting, ${vm.playerName.lowercase().replaceFirstChar { it.uppercase() }}", color = Sys.Text,
+                    fontFamily = Sys.Mono, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, style = labelStyle(),
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Chip("Settings", onClick = onControl)
         }
 
         if (vm.arranging) {
             ArrangeHome(vm)
-        } else {
+            return@Column
+        }
 
         if (!vm.isDefaultHome) {
-            Banner("Make ASCEND your home screen", "Tap here. It will then start on every reboot.", Sys.Warn, actions.requestHome)
+            Banner("Set ASCEND as your home app", "Choose ASCEND as your default launcher.", Sys.Warn, actions.requestHome)
         }
         vm.update?.let { u ->
             Banner("Update available · ${u.versionName}", "Tap to download the new build (you are on v${BuildConfig.VERSION_NAME}).", Sys.Violet) {
@@ -315,31 +368,29 @@ private fun HomePage(
             }
         }
 
-        vm.widgetOrder(WIDGETS.map { it.first }).filter { it !in hidden }.forEachIndexed { i, id ->
+        vm.widgetOrder(WIDGETS.map { it.first }).filter { it !in hidden }.forEach { id ->
             key(id) {
-                Appear(delayMs = 60 * i) {
-                    if (id == "apps") {
-                        val quick = vm.homeApps(mode)
-                        if (quick.isNotEmpty()) {
-                            AppGrid(quick, onClick = { vm.launch(it) }, onLong = onLong,
-                                onMove = { from, to -> vm.move("home_${mode.name}", quick, from, to) })
-                        }
-                    } else Box(Modifier.holdToArrange { startArranging() }) {
-                        when (id) {
-                            "clock" -> ClockWidget(vm, now, onNewAlarm = { onAsk("alarm") })
-                            "weather" -> WeatherWidget(vm, actions)
-                            "alerts" -> AlertsWidget(vm, now)
-                            "navigate" -> NavigateWidget(vm, onWhereTo = { onAsk("whereto") }, onAddPlace = { onAsk("place") }, onManage = onManagePlaces)
-                            "agenda" -> AgendaWidget(vm, actions)
-                            "tasks" -> TasksWidget(vm, onAdd = { onAsk("task") })
-                            "focus" -> FocusWidget(vm)
-                            "news" -> NewsWidget(vm)
-                            "level" -> LevelWidget(vm, onOpen = onSystem)
-                            "monitor" -> MonitorWidget(vm, now)
-                            "controls" -> ControlsWidget(vm, onLock = { if (!ScreenLock.lock(ctx)) vm.showLockSetup = true })
-                            "shift" -> ShiftWidget(vm, now)
-                            "note" -> NoteWidget(vm, onEdit = { onAsk("note") })
-                        }
+                if (id == "apps") {
+                    val quick = vm.homeApps(mode)
+                    if (quick.isNotEmpty()) {
+                        AppGrid(quick, onClick = { vm.launch(it) }, onLong = onLong,
+                            onMove = { from, to -> vm.move("home_${mode.name}", quick, from, to) })
+                    }
+                } else Box(Modifier.holdToArrange { startArranging() }) {
+                    when (id) {
+                        "clock" -> ClockWidget(vm, now, onNewAlarm = { onAsk("alarm") })
+                        "weather" -> WeatherWidget(vm, actions)
+                        "alerts" -> AlertsWidget(vm, now)
+                        "navigate" -> NavigateWidget(vm, onWhereTo = { onAsk("whereto") }, onAddPlace = { onAsk("place") }, onManage = onManagePlaces)
+                        "agenda" -> AgendaWidget(vm, actions)
+                        "tasks" -> TasksWidget(vm, onAdd = { onAsk("task") })
+                        "focus" -> FocusWidget(vm)
+                        "news" -> NewsWidget(vm)
+                        "level" -> LevelWidget(vm, onOpen = onSystem)
+                        "monitor" -> MonitorWidget(vm, now)
+                        "controls" -> ControlsWidget(vm, onLock = { if (!ScreenLock.lock(ctx)) vm.showLockSetup = true })
+                        "shift" -> ShiftWidget(vm, now)
+                        "note" -> NoteWidget(vm, onEdit = { onAsk("note") })
                     }
                 }
             }
@@ -347,13 +398,8 @@ private fun HomePage(
 
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip("Mode: ${mode.name.lowercase()}${if (vm.modeOverride == "AUTO") " (auto)" else ""}", highlight = true) { vm.cycleMode() }
-            Chip("↕ Arrange home") { startArranging() }
-            Chip("Themes & settings") { onControl() }
+            Chip("Arrange home") { startArranging() }
         }
-        Text("Hold a widget to move it · hold an app to drag it · pull down for notifications",
-            color = Sys.Dim, fontSize = 11.sp, style = labelStyle(), modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp))
-        }
-    }
     }
 }
 
@@ -486,49 +532,60 @@ private fun SearchPage(
     val requester = remember { FocusRequester() }
     val results = remember(vm.apps, query, folder) { vm.search(query, folder) }
     LaunchedEffect(visible) { if (!visible) focus.clearFocus() }
-    LaunchedEffect(wantFocus) {
-        if (wantFocus) { delay(350); runCatching { requester.requestFocus() }; onFocused() }
+    LaunchedEffect(visible, wantFocus) {
+        if (visible && wantFocus) { requester.requestFocus(); onFocused() }
     }
 
     fun open(app: AppEntry) { vm.launch(app); onQuery(""); focus.clearFocus() }
 
-    Column(Modifier.fillMaxSize().imePadding().then(pagePadding)) {
-        val shape = RoundedCornerShape(50)
-        Box(Modifier.fillMaxWidth().background(Sys.Panel.copy(alpha = 0.9f), shape).border(1.2.dp, Sys.Cyan, shape)
-            .padding(horizontal = 18.dp, vertical = 13.dp)) {
-            BasicTextField(
-                value = query,
-                onValueChange = onQuery,
-                singleLine = true,
-                textStyle = TextStyle(color = Sys.Text, fontFamily = Sys.Mono, fontSize = 16.sp),
-                cursorBrush = SolidColor(Sys.Cyan),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { results.firstOrNull()?.let { open(it) } }),
-                modifier = Modifier.fillMaxWidth().focusRequester(requester),
-                decorationBox = { inner ->
-                    Row {
-                        Text("⌕ ", color = Sys.Cyan, fontSize = 16.sp)
-                        Box {
-                            if (query.isEmpty()) Text("Search ${vm.apps.size} apps…", color = Sys.Dim, fontFamily = Sys.Mono, fontSize = 16.sp)
-                            inner()
+    Column(Modifier.fillMaxSize().then(pagePadding)) {
+        Text("App Library", color = Sys.Text, fontFamily = Sys.Mono, fontSize = 27.sp, fontWeight = FontWeight.SemiBold,
+            style = labelStyle(), modifier = Modifier.padding(start = 3.dp, bottom = 10.dp))
+        val shape = RoundedCornerShape(18.dp)
+        BasicTextField(
+            value = query,
+            onValueChange = onQuery,
+            singleLine = true,
+            textStyle = TextStyle(color = Sys.Text, fontFamily = Sys.Body, fontSize = 16.sp),
+            cursorBrush = SolidColor(Sys.Cyan),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+            keyboardActions = KeyboardActions(onGo = { results.firstOrNull()?.let { open(it) } }),
+            modifier = Modifier.fillMaxWidth().focusRequester(requester),
+            decorationBox = { inner ->
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(shape)
+                        .background(Sys.Panel.copy(alpha = 0.92f)).border(1.dp, Sys.Text.copy(alpha = 0.16f), shape)
+                        .padding(start = 15.dp, end = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
+                ) {
+                    SearchGlyph(Sys.Dim)
+                    Box(Modifier.weight(1f)) {
+                        if (query.isEmpty()) Text("Search apps", color = Sys.Dim, fontFamily = Sys.Body, fontSize = 16.sp)
+                        inner()
+                    }
+                    if (query.isNotEmpty()) {
+                        Box(Modifier.size(40.dp).clip(CircleShape).semantics { contentDescription = "Clear search" }
+                            .clickable(role = Role.Button) { onQuery("") }, contentAlignment = Alignment.Center) {
+                            Text("×", color = Sys.Dim, fontSize = 22.sp, modifier = Modifier.clearAndSetSemantics {})
                         }
                     }
-                },
-            )
-        }
+                }
+            },
+        )
         Spacer(Modifier.height(10.dp))
 
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Chip("All", highlight = folder == null) { folder = null }
             vm.folders().forEach { (name, list) ->
-                if (list.isNotEmpty()) Chip("${vm.folderName(name)} ${list.size}", highlight = folder == name) { folder = name }
+                if (list.isNotEmpty()) Chip(vm.folderName(name), highlight = folder == name) { folder = name }
             }
         }
         Spacer(Modifier.height(8.dp))
 
         val q = query.trim().lowercase()
         if (q.length >= 3 && listOf("settings", "ascend", "theme", "wallpaper", "transition", "launcher").any { it.startsWith(q) || q.startsWith(it) }) {
-            ActionLine("⚙  Open ASCEND settings", color = Sys.Cyan) { onQuery(""); focus.clearFocus(); onSettings() }
+            ActionLine("Open ASCEND settings", color = Sys.Cyan) { onQuery(""); focus.clearFocus(); onSettings() }
         }
         if (query.isNotBlank()) {
             ActionLine("Search the web for “${query.trim()}”", color = Sys.Cyan) {
@@ -538,9 +595,13 @@ private fun SearchPage(
                 }
             }
         }
-        LazyVerticalGrid(columns = GridCells.Fixed(Sys.columns), modifier = Modifier.weight(1f)) {
-            items(results, key = { it.key }) { app ->
-                AppTile(app, onClick = { open(app) }, onLongClick = { onLong(app) })
+        if (results.isEmpty() && (query.isNotBlank() || folder != null)) {
+            Text("No apps found", color = Sys.Dim, fontSize = 15.sp, modifier = Modifier.padding(8.dp))
+        } else {
+            LazyVerticalGrid(columns = GridCells.Fixed(Sys.columns), modifier = Modifier.weight(1f)) {
+                items(results, key = { it.key }) { app ->
+                    AppTile(app, onClick = { open(app) }, onLongClick = { onLong(app) })
+                }
             }
         }
     }

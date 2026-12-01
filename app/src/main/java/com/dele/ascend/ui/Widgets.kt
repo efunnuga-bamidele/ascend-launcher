@@ -9,13 +9,18 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -50,9 +56,9 @@ import java.time.format.DateTimeFormatter
 /** Widget ids and the names shown in settings. This is also the default order on screen. */
 val WIDGETS = listOf(
     "clock" to "Clock & alarms",
+    "apps" to "Home apps (Maps & favourites)",
     "weather" to "Weather",
     "alerts" to "Heads-up alerts",
-    "apps" to "Home apps (Maps & favourites)",
     "controls" to "Quick controls",
     "navigate" to "Navigate",
     "shift" to "Work shift log",
@@ -88,8 +94,8 @@ private fun FactCell(label: String, value: String, modifier: Modifier = Modifier
     Column(
         modifier.clip(RoundedCornerShape(14.dp)).background(Sys.Text.copy(alpha = 0.06f)).padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
-        Text(label, color = Sys.Dim, fontSize = 11.sp, maxLines = 1)
-        Text(value, color = Sys.Text, fontFamily = Sys.Mono, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(label, color = Sys.Dim, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(value, color = Sys.Text, fontFamily = Sys.Mono, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
     }
 }
 
@@ -102,7 +108,7 @@ private fun BigCell(label: String, value: String, sub: String, modifier: Modifie
         Text(label, color = Sys.Dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(value, color = Sys.Text, fontFamily = Sys.Mono, fontSize = 30.sp,
             fontWeight = if (Sys.theme.pro) FontWeight.Normal else FontWeight.SemiBold, maxLines = 1)
-        Text(sub, color = Sys.Cyan, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(sub, color = Sys.Cyan, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -114,14 +120,12 @@ fun ClockWidget(vm: LauncherViewModel, now: LocalDateTime, onNewAlarm: () -> Uni
         runCatching { ZonedDateTime.now(ZoneId.of(vm.city2)) }.getOrDefault(ZonedDateTime.now())
     }
     SystemPanel("Clock", trailing = "Alarms", onTrailing = { startSafely(ctx, Intent(AlarmClock.ACTION_SHOW_ALARMS)) }) {
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(now.format(DateTimeFormatter.ofPattern("HH:mm")), color = Sys.Text, fontFamily = Sys.Mono, fontSize = 58.sp,
-                fontWeight = if (Sys.theme.pro) FontWeight.Light else FontWeight.Medium)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.padding(bottom = 10.dp)) {
-                Text(now.format(DateTimeFormatter.ofPattern("EEEE")), color = Sys.Cyan, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Text(now.format(DateTimeFormatter.ofPattern("d MMMM yyyy")), color = Sys.Dim, fontSize = 13.sp)
-            }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val available = maxWidth.value / LocalDensity.current.fontScale
+            val timeSize = (available / 3.6f).coerceIn(28f, 52f).sp
+            Text(now.format(DateTimeFormatter.ofPattern("HH:mm")), color = Sys.Text, fontFamily = Sys.Mono,
+                fontSize = timeSize, fontWeight = if (Sys.theme.pro) FontWeight.Light else FontWeight.Medium,
+                letterSpacing = (-1).sp, maxLines = 1)
         }
         Spacer(Modifier.height(10.dp))
         val alarm = vm.alarmInfo
@@ -130,17 +134,35 @@ fun ClockWidget(vm: LauncherViewModel, now: LocalDateTime, onNewAlarm: () -> Uni
         val diffText = when {
             diffMin == 0 -> "Same time"
             diffMin % 60 == 0 -> "%+d h".format(diffMin / 60)
-            else -> "%+d h %02d".format(diffMin / 60, kotlin.math.abs(diffMin % 60))
+            else -> {
+                val magnitude = kotlin.math.abs(diffMin)
+                "${if (diffMin > 0) "+" else "−"}${magnitude / 60} h ${magnitude % 60} min"
+            }
         } + when {
             there.toLocalDate().isAfter(local.toLocalDate()) -> " · tomorrow"
             there.toLocalDate().isBefore(local.toLocalDate()) -> " · yesterday"
             else -> ""
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BigCell("⏰ Next alarm", alarm?.time ?: "Off", alarm?.day ?: "No alarm set",
-                Modifier.weight(1f).clickable { startSafely(ctx, Intent(AlarmClock.ACTION_SHOW_ALARMS)) })
-            BigCell("🌍 ${vm.city2.substringAfterLast('/').replace('_', ' ')}", there.format(DateTimeFormatter.ofPattern("HH:mm")),
-                "$diffText · tap to change", Modifier.weight(1f).clickable { vm.cycleCity2() })
+        val nextAlarm: @Composable (Modifier) -> Unit = { modifier ->
+            BigCell("Next alarm", alarm?.time ?: "Off", alarm?.day ?: "No alarm set",
+                modifier.clickable { startSafely(ctx, Intent(AlarmClock.ACTION_SHOW_ALARMS)) })
+        }
+        val worldClock: @Composable (Modifier) -> Unit = { modifier ->
+            BigCell(vm.city2.substringAfterLast('/').replace('_', ' '), there.format(DateTimeFormatter.ofPattern("HH:mm")),
+                "$diffText · Change", modifier.clickable(onClickLabel = "Change city") { vm.cycleCity2() })
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            if (maxWidth.value / LocalDensity.current.fontScale >= 236f) {
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    nextAlarm(Modifier.weight(1f).fillMaxHeight())
+                    worldClock(Modifier.weight(1f).fillMaxHeight())
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    nextAlarm(Modifier.fillMaxWidth())
+                    worldClock(Modifier.fillMaxWidth())
+                }
+            }
         }
         alarm?.note?.let {
             Text("ℹ $it", color = Sys.Dim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -193,24 +215,23 @@ fun WeatherWidget(vm: LauncherViewModel, actions: HostActions) {
         }
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FactCell("☔ Rain", "${w.rainChance}%", Modifier.weight(1f))
-            FactCell("💨 Wind", "${w.wind} mph", Modifier.weight(1f))
-            FactCell("💧 Humidity", "${w.humidity}%", Modifier.weight(1f))
+            FactCell("Rain", "${w.rainChance}%", Modifier.weight(1f))
+            FactCell("Wind", "${w.wind} mph", Modifier.weight(1f))
+            FactCell("Humidity", "${w.humidity}%", Modifier.weight(1f))
         }
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FactCell("🕶️ UV", "${w.uv}", Modifier.weight(1f))
-            FactCell("🌅 Sunrise", w.sunrise, Modifier.weight(1f))
-            FactCell("🌇 Sunset", w.sunset, Modifier.weight(1f))
+            FactCell("UV index", "${w.uv}", Modifier.weight(1f))
+            FactCell("Sunrise", w.sunrise, Modifier.weight(1f))
+            FactCell("Sunset", w.sunset, Modifier.weight(1f))
         }
         if (w.hours.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Sys.Text.copy(alpha = 0.05f)).padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-            ) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Sys.Text.copy(alpha = 0.05f))
+                .horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly) {
                 w.hours.forEach { h ->
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(Modifier.widthIn(min = 46.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(h.time.take(2), color = Sys.Dim, fontFamily = Sys.Mono, fontSize = 11.sp)
                         Text(WeatherApi.symbol(h.code), fontSize = 18.sp)
                         Text("${h.temp}°", color = Sys.Text, fontFamily = Sys.Mono, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -486,16 +507,17 @@ fun ControlsWidget(vm: LauncherViewModel, onLock: () -> Unit) {
     )
     SystemPanel("Quick controls") {
         items.chunked(3).forEach { row ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { (label, on, act) ->
                     Box(
-                        Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                        Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp).clip(RoundedCornerShape(17.dp))
                             .background(if (on) Sys.Cyan.copy(alpha = 0.25f) else Sys.Text.copy(alpha = 0.07f))
-                            .clickable { act() }.padding(vertical = 12.dp),
+                            .clickable { act() }.padding(horizontal = 6.dp, vertical = 8.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(label, color = if (on) Sys.Cyan else Sys.Text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                     }
                 }
             }

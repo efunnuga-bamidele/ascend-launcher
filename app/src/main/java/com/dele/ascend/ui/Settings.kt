@@ -13,6 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,7 +42,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -53,7 +56,7 @@ import com.dele.ascend.LauncherViewModel
 import com.dele.ascend.ScreenLock
 import kotlin.math.roundToInt
 
-private val TABS = listOf("🎨 Look", "◼ Icons", "🖼 Wallpaper", "▦ Widgets", "🔒 Lock", "⌂ Home", "ⓘ About")
+private val TABS = listOf("Look", "Icons", "Wallpaper", "Widgets", "Lock", "Home", "About")
 
 /** Page transitions offered in settings. */
 val TRANSITIONS = listOf("SLIDE" to "Slide", "DEPTH" to "Depth", "FADE" to "Fade", "CUBE" to "Cube", "ZOOM" to "Zoom")
@@ -68,11 +71,9 @@ fun SettingsScreen(vm: LauncherViewModel, actions: HostActions, onEditName: () -
     Box(Modifier.fillMaxSize().background(Sys.Bg.copy(alpha = 0.97f))) {
         Backdrop()
         Column(Modifier.fillMaxSize().systemBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Settings", color = Sys.Text, fontFamily = Sys.Mono, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                    Text("ASCEND v${BuildConfig.VERSION_NAME} · ${Sys.theme.name}", color = Sys.Dim, fontSize = 12.sp)
-                }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Settings", color = Sys.Text, fontFamily = Sys.Mono, fontSize = 30.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f))
                 Chip("Done", highlight = true) { onClose() }
             }
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp),
@@ -117,16 +118,18 @@ private fun Label(text: String) {
 
 @Composable
 private fun Toggle(text: String, sub: String? = null, on: Boolean, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onClick() }.padding(vertical = 10.dp, horizontal = 4.dp),
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+        .toggleable(value = on, role = Role.Switch, onValueChange = { onClick() }).padding(vertical = 10.dp, horizontal = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(text, color = Sys.Text, fontSize = 15.sp)
             if (sub != null) Text(sub, color = Sys.Dim, fontSize = 12.sp)
         }
         val shape = RoundedCornerShape(50)
-        Box(Modifier.width(46.dp).height(26.dp).clip(shape).background(if (on) Sys.Cyan else Sys.Text.copy(alpha = 0.15f)).padding(3.dp),
+        Box(Modifier.width(46.dp).height(27.dp).clip(shape).background(if (on) Sys.Cyan else Sys.Text.copy(alpha = 0.23f)).padding(3.dp),
             contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) {
-            Box(Modifier.size(20.dp).clip(shape).background(if (on) Sys.Bg else Sys.Dim))
+            Box(Modifier.size(21.dp).clip(shape).background(Color.White))
         }
     }
 }
@@ -194,7 +197,7 @@ private fun ColumnScope.IconsTab(vm: LauncherViewModel) {
     val ctx = LocalContext.current
     val preview = vm.apps.take(5)
     SystemPanel("Preview") {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.SpaceEvenly) {
             preview.forEach { Image(it.icon, contentDescription = null, modifier = Modifier.size((Sys.iconSize * 0.8f).dp)) }
         }
     }

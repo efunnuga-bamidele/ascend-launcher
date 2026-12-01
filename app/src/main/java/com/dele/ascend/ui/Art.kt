@@ -54,7 +54,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
 
-val ART_NAMES = listOf("Orbs", "Bands", "Rings", "Dunes", "Waves", "Circuit", "Petals", "Night sky")
+val ART_NAMES = listOf("Orbs", "Bands", "Rings", "Dunes", "Waves", "Circuit", "Petals", "Night sky", "Silk")
 
 /** Draws the built-in wallpapers with plain Android graphics, so they can also be set as the phone wallpaper. */
 object ArtPainter {
@@ -174,7 +174,7 @@ object ArtPainter {
                     c.restore()
                 }
             }
-            else -> { // Night sky
+            7 -> { // Night sky
                 orb(b, W * 0.25f, H * 0.18f, W * 0.18f, 0.9f)
                 p.shader = null
                 p.style = Paint.Style.FILL
@@ -192,6 +192,24 @@ object ArtPainter {
                     val ang = (PI / 6 + i * PI / 10).toFloat()
                     c.drawLine(W * 0.25f, H * 0.18f, W * 0.25f + cos(ang) * W, H * 0.18f + sin(ang) * W, p)
                 }
+            }
+            else -> { // Silk
+                orb(a, W * 0.92f, H * 0.22f, W * 1.1f, 0.28f)
+                orb(b, W * 0.08f, H * 0.72f, W, 0.38f)
+                val sweep = Path().apply {
+                    moveTo(-W * 0.22f, H * 0.41f)
+                    cubicTo(W * 0.24f, H * 0.36f, W * 0.28f, H * 0.58f, W * 0.72f, H * 0.61f)
+                    cubicTo(W * 1.04f, H * 0.63f, W * 1.08f, H * 0.49f, W * 1.14f, H * 0.42f)
+                    lineTo(W * 1.14f, H * 0.75f)
+                    cubicTo(W * 0.67f, H * 0.95f, W * 0.22f, H * 0.60f, -W * 0.22f, H * 0.66f)
+                    close()
+                }
+                p.shader = LinearGradient(0f, H * 0.42f, W, H * 0.78f,
+                    intArrayOf(alpha(b, 0.54f), alpha(a, 0.35f), alpha(panel, 0.84f)),
+                    floatArrayOf(0f, 0.53f, 1f), Shader.TileMode.CLAMP)
+                c.drawPath(sweep, p)
+                p.shader = null
+                wave(alpha(bg, 0.32f), H * 0.81f, H * 0.06f, 0.8f, 0.8f)
             }
         }
         return bmp

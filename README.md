@@ -4,6 +4,11 @@ A home-screen launcher for the Poco X7 (HyperOS / Android 14+), in a sci‑fi "S
 Once set as the default Home app it takes over the home screen, starts automatically after every
 reboot, and the Home button or gesture always returns to it.
 
+## New in v9 — Dusk
+- New default **Dusk** theme with "Silk" artwork, original app icons in a squircle shape and calmer, rounder cards.
+- Named page dots, a cleaner search pill and dock, a Settings button on the home screen, folders with a 3 x 3 preview.
+- Layouts adapt to large text; better screen-reader labels. Applied once on update; change anything in Settings › Look.
+
 ## New in v8
 - **Next alarm fixed**: only alarms from your Clock app are shown (other apps' reminders appear as a small note), with "Tomorrow · in 8 h" style wording. It updates as soon as you change an alarm.
 - **Bigger second clock** showing the time difference (e.g. "+1 h").

@@ -49,8 +49,12 @@ private const val ANIME = "Anime style"
 private const val SCIFI = "Sci-fi"
 
 object Themes {
+    const val DEFAULT_ID = "dusk"
+
     val all = listOf(
         // ── Professional ──
+        AscendTheme(DEFAULT_ID, "Dusk", c(0x17182E), c(0x292742), c(0xC4CFFF), c(0xE8A9CA), c(0xFCFAFF), c(0xCEC8DF),
+            listOf(g(0x8F9AFA, 0x5853A9), g(0xECAAC9, 0xA14F80), g(0x72D5CF, 0x347C8F)), pro = true, group = PRO, art = 8),
         AscendTheme("graphite", "Graphite", c(0x0F1115), c(0x1B1F27), c(0x6EA8FE), c(0x9BB4D6), c(0xECEFF4), c(0x8B94A3),
             listOf(g(0x5B8DEF, 0x3A63C8), g(0x4FB3A5, 0x2E8377), g(0x8F7BE8, 0x6450C4), g(0xE0916B, 0xBD6A45), g(0x6E7A8C, 0x4A5568)), pro = true, group = PRO, art = 0),
         AscendTheme("navy", "Executive Navy", c(0x0A1224), c(0x14213D), c(0xE5B769), c(0x7FA3D9), c(0xF4EFE6), c(0x96A3B8),
@@ -176,7 +180,7 @@ object Sys {
     /** Icon size in dp, chosen in settings. */
     var iconSize by mutableIntStateOf(56)
     /** Space around each icon in dp, chosen in settings. */
-    var iconGap by mutableIntStateOf(10)
+    var iconGap by mutableIntStateOf(7)
     var font by mutableStateOf("THEME")
 
     /** Small icons fit five to a row. */

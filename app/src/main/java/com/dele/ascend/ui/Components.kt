@@ -1,12 +1,8 @@
 package com.dele.ascend.ui
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -16,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -27,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.AlertDialog
@@ -43,16 +41,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -62,7 +65,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.dele.ascend.AppEntry
-import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 /** Things only the Activity can do, handed to the screens. */
@@ -106,12 +108,15 @@ fun Backdrop() {
     }
 }
 
-/** Fades and slides its content in, a little after [delayMs]. */
 @Composable
-fun Appear(delayMs: Int = 0, content: @Composable () -> Unit) {
-    val state = remember { MutableTransitionState(false) }
-    androidx.compose.runtime.LaunchedEffect(Unit) { delay(delayMs.toLong()); state.targetState = true }
-    AnimatedVisibility(visibleState = state, enter = fadeIn(tween(380)) + slideInVertically(tween(380)) { it / 6 }) { content() }
+fun SearchGlyph(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(17.dp)) {
+        val center = Offset(size.width * 0.42f, size.height * 0.42f)
+        val stroke = 1.65.dp.toPx()
+        drawCircle(color, radius = size.minDimension * 0.29f, center = center, style = Stroke(stroke))
+        drawLine(color, start = center + Offset(size.width * 0.21f, size.height * 0.21f),
+            end = Offset(size.width * 0.88f, size.height * 0.88f), strokeWidth = stroke, cap = StrokeCap.Round)
+    }
 }
 
 /** A widget card. Glowing "System window" in sci-fi themes, a calm card in the others. */
@@ -124,21 +129,24 @@ fun SystemPanel(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val pro = Sys.theme.pro
-    val shape = RoundedCornerShape(if (pro) 22.dp else 14.dp)
-    val border = if (pro) SolidColor(Sys.Text.copy(alpha = 0.10f))
+    val shape = RoundedCornerShape(if (pro) 27.dp else 14.dp)
+    val border = if (pro) SolidColor(Sys.Text.copy(alpha = 0.12f))
     else Brush.linearGradient(listOf(Sys.Cyan, Sys.Violet, Sys.Cyan.copy(alpha = 0.3f)))
     Column(
         modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(Sys.Panel.copy(alpha = 0.92f), Sys.Panel.copy(alpha = if (pro) 0.84f else 0.72f))))
+            .background(Brush.verticalGradient(listOf(
+                Sys.Panel.copy(alpha = if (pro) 0.90f else 0.92f),
+                Sys.Panel.copy(alpha = if (pro) 0.77f else 0.72f),
+            )))
             .border(if (pro) 1.dp else 1.2.dp, border, shape)
             .animateContentSize()
             .padding(16.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(Sys.heading(title), color = if (pro) Sys.Dim else Sys.Cyan, fontFamily = Sys.Mono,
-                fontSize = 13.sp, letterSpacing = if (pro) 0.3.sp else 2.sp, fontWeight = FontWeight.SemiBold,
+            Text(Sys.heading(title), color = if (pro) Sys.Text else Sys.Cyan, fontFamily = Sys.Mono,
+                fontSize = if (pro) 15.sp else 13.sp, letterSpacing = if (pro) 0.sp else 2.sp, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (trailing != null) {
                 var m: Modifier = Modifier
@@ -169,12 +177,15 @@ fun Chip(text: String, highlight: Boolean = false, onClick: (() -> Unit)? = null
     val shape = RoundedCornerShape(50)
     var m = Modifier
         .clip(shape)
-        .background(if (highlight) Sys.Cyan.copy(alpha = 0.20f) else Sys.Panel.copy(alpha = 0.85f))
-        .border(1.dp, if (highlight) Sys.Cyan else if (Sys.theme.pro) Sys.Text.copy(alpha = 0.14f) else Sys.CyanDim, shape)
+        .background(if (highlight) Sys.Cyan.copy(alpha = 0.18f) else Sys.Panel.copy(alpha = 0.82f))
+        .border(1.dp, if (Sys.theme.pro) {
+            if (highlight) Sys.Cyan.copy(alpha = 0.35f) else Sys.Text.copy(alpha = 0.12f)
+        } else if (highlight) Sys.Cyan else Sys.CyanDim, shape)
     if (onClick != null) m = m.clickable { onClick() }
     Box(m.padding(horizontal = 14.dp, vertical = 8.dp)) {
         Text(text, color = if (highlight) Sys.Cyan else Sys.Text, fontFamily = Sys.Mono, fontSize = 12.sp,
-            letterSpacing = if (Sys.theme.pro) 0.sp else 1.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            letterSpacing = if (Sys.theme.pro) 0.sp else 1.sp, fontWeight = FontWeight.SemiBold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -217,9 +228,9 @@ fun AppTile(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Image(app.icon, contentDescription = app.label, modifier = Modifier.size(size.dp))
+        Image(app.icon, contentDescription = if (showLabel) null else app.label, modifier = Modifier.width(size.dp).aspectRatio(1f))
         if (showLabel) {
-            Text(app.label, color = Sys.Text, fontSize = if (size >= 64) 12.sp else 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            Text(app.label, color = Sys.Text, fontSize = if (Sys.theme.pro || size >= 64) 12.sp else 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center, style = labelStyle(), modifier = Modifier.fillMaxWidth())
         }
     }
@@ -261,7 +272,7 @@ fun AppGrid(
                     val isDragged = index == dragging
                     var m = Modifier.weight(1f).onSizeChanged { if (index == 0) cell = it }
                     if (onMove != null) {
-                        m = m.pointerInput(app.key) {
+                        m = m.semantics { onLongClick(label = "App options") { longPress(app); true } }.pointerInput(app.key, cols) {
                             var moved = false
                             detectDragGesturesAfterLongPress(
                                 onDragStart = {
@@ -306,29 +317,34 @@ fun AppGrid(
     }
 }
 
-/** A folder: a glass tile with a 2 x 2 preview of what is inside ("+" tile when [apps] is null). */
+/** A folder with a miniature grid of its apps. A null list renders the add-folder button. */
 @Composable
 fun FolderTile(name: String, apps: List<AppEntry>?, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(19.dp)
     Column(
         modifier.clip(RoundedCornerShape(14.dp)).clickable { onClick() }.padding(vertical = Sys.iconGap.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Column(
-            Modifier.size(62.dp).clip(shape).background(Sys.Panel.copy(alpha = 0.66f))
-                .border(1.dp, if (apps == null) Sys.Cyan else Sys.Text.copy(alpha = 0.16f), shape).padding(7.dp),
-            verticalArrangement = if (apps == null) Arrangement.Center else Arrangement.spacedBy(4.dp),
-            horizontalAlignment = if (apps == null) Alignment.CenterHorizontally else Alignment.Start,
+        Box(
+            Modifier.width(Sys.iconSize.dp).aspectRatio(1f).shadow(4.dp, shape).clip(shape)
+                .background(Sys.Panel.copy(alpha = 0.86f)).border(1.dp, Sys.Text.copy(alpha = 0.17f), shape).padding(7.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            if (apps == null) Text("+", color = Sys.Cyan, fontSize = 26.sp)
-            else apps.take(4).chunked(2).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    row.forEach { Image(it.icon, contentDescription = null, modifier = Modifier.size(21.dp)) }
+            if (apps == null) Text("+", color = Sys.Cyan, fontSize = 24.sp, fontWeight = FontWeight.Light)
+            else Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                repeat(3) { row ->
+                    Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        repeat(3) { col ->
+                            val app = apps.getOrNull(row * 3 + col)
+                            if (app == null) Spacer(Modifier.weight(1f))
+                            else Image(app.icon, contentDescription = null, modifier = Modifier.weight(1f).fillMaxHeight())
+                        }
+                    }
                 }
             }
         }
-        Text(if (apps == null) name else "$name ${apps.size}", color = Sys.Text, fontSize = 11.sp, maxLines = 1,
+        Text(name, color = Sys.Text, fontSize = 12.sp, maxLines = 1,
             overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, style = labelStyle(),
             modifier = Modifier.fillMaxWidth())
     }
