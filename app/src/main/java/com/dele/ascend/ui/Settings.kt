@@ -147,6 +147,11 @@ private fun Stepper(label: String, value: Float, range: ClosedFloatingPointRange
 @Composable
 private fun ColumnScope.LookTab(vm: LauncherViewModel) {
     val ctx = LocalContext.current
+    SystemPanel("Phone style") {
+        Text("One tap sets colours, icons, font, home layout and gestures. You can still change anything below.",
+            color = Sys.Dim, fontSize = 12.sp, modifier = Modifier.padding(bottom = 10.dp))
+        StylePicker(vm)
+    }
     SystemPanel("Match my phone") {
         Text("Use the colours of the wallpaper you set in HyperOS / Poco, like Poco Launcher does.", color = Sys.Dim, fontSize = 13.sp)
         Toggle("Follow my phone's colours", "Changes by itself when you change wallpaper", vm.followPhone) { vm.toggleFollowPhone() }
@@ -386,9 +391,12 @@ private fun ColumnScope.HomeTab(vm: LauncherViewModel, actions: HostActions, onE
         Text("Auto switches to Work mode on weekdays 7am–6pm.", color = Sys.Dim, fontSize = 12.sp)
     }
     SystemPanel("Home layout") {
-        Choices(listOf("COMMAND" to "Command centre", "CLASSIC" to "Classic"), vm.homeLayout) { vm.chooseLayout(it) }
-        Text("Command centre: clock, weather, status tiles, hubs and a bottom bar. Classic: greeting and widgets.",
+        Choices(HOME_LAYOUTS, vm.homeLayout) { vm.chooseLayout(it) }
+        Text("Each layout has its own clock at the top. Classic shows a greeting and the clock widget instead.",
             color = Sys.Dim, fontSize = 12.sp)
+        Label("Pull down on the home screen")
+        Choices(listOf("NOTIFY" to "Notifications", "SEARCH" to "Search (iPhone)"), vm.pullDown) { vm.pickPullDown(it) }
+        Toggle("App names under icons", on = vm.showLabels) { vm.toggleLabels() }
     }
     SystemPanel("Side sliders & edge panel") {
         Text("Swipe in from the right edge of the home screen for tools, split screen and favourites; from the left edge for controls.",

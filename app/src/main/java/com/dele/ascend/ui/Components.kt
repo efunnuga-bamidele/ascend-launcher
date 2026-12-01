@@ -129,8 +129,9 @@ fun SystemPanel(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val pro = Sys.theme.pro
-    val shape = RoundedCornerShape(if (pro) 27.dp else 14.dp)
-    val border = if (pro) SolidColor(Sys.Text.copy(alpha = 0.12f))
+    val phone = Sys.style == "IOS" || Sys.style == "PIXEL"
+    val shape = RoundedCornerShape(if (phone) 24.dp else if (pro) 27.dp else 14.dp)
+    val border = if (phone) SolidColor(Color.Transparent) else if (pro) SolidColor(Sys.Text.copy(alpha = 0.12f))
     else Brush.linearGradient(listOf(Sys.Cyan, Sys.Violet, Sys.Cyan.copy(alpha = 0.3f)))
     Column(
         modifier
@@ -229,7 +230,7 @@ fun AppTile(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Image(app.icon, contentDescription = if (showLabel) null else app.label, modifier = Modifier.width(size.dp).aspectRatio(1f))
-        if (showLabel) {
+        if (showLabel && Sys.labels) {
             Text(app.label, color = Sys.Text, fontSize = if (Sys.theme.pro || size >= 64) 12.sp else 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center, style = labelStyle(), modifier = Modifier.fillMaxWidth())
         }

@@ -8,8 +8,8 @@ plugins {
 // (+100 keeps GitHub builds newer than the first hand-built ones.)
 val runNumber = System.getenv("ASCEND_BUILD")?.toIntOrNull()
     ?: ((System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt() + 100)
-// "owner/repo" used by the in-app update checker. Filled in automatically on GitHub.
-val updateRepo = System.getenv("GITHUB_REPOSITORY") ?: (project.findProperty("updateRepo") as String? ?: "")
+// "owner/repo" whose GitHub Releases the in-app update checker reads.
+val updateRepo = project.findProperty("updateRepo") as String? ?: "efunnuga-bamidele/ascend-launcher-releases"
 val keystorePath: String? = System.getenv("ASCEND_KEYSTORE_PATH")
 
 android {

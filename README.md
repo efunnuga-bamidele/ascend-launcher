@@ -4,6 +4,16 @@ A home-screen launcher for the Poco X7 (HyperOS / Android 14+), in a sci‑fi "S
 Once set as the default Home app it takes over the home screen, starts automatically after every
 reboot, and the Home button or gesture always returns to it.
 
+## New in v11 — Phone styles
+- **Phone style** (Settings › Look): one tap for a whole look, each in light and dark —
+  **iPhone** (square weather + calendar widgets, bigger squircle icons, frosted dock, Search pill, pull down to search),
+  **Galaxy** (big easy-reach clock, rounded cards), **Pixel** (At a Glance, round icons, search bar under the dock),
+  **Honor Magic** (Magic Capsule live status, centred thin clock) and **Xiaomi Hyper** (bold stacked clock), plus ASCEND's own Command centre.
+- 10 new themes in the "Phone styles" group.
+- The Command-centre bottom bar now shows on the home page only; other pages keep the page dots and Search.
+- New options: pull-down action (notifications or search) and hide app names under icons.
+- Updates are published to github.com/efunnuga-bamidele/ascend-launcher-releases; ASCEND shows "Update available" when a new one is out.
+
 ## New in v10 — Command Centre
 - New **Command centre** home layout (Settings › Home): ASCEND header, big clock, glass weather card, status tiles (battery, second city, work shift, focus), search with voice, six hubs (AI Workspace, Engineering, Field Operations, Cognitive Focus, Finance, Command Centre), Today + world clock, savings goal and week calendar, bottom bar.
 - **ASCEND Glass** themes: Midnight Glass, Pro Gold and Arctic Glass.

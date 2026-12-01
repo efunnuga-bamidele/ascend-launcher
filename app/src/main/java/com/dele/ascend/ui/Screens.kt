@@ -193,11 +193,17 @@ fun AscendApp(vm: LauncherViewModel, actions: HostActions) {
                     }
                 }
                 if (!keyboardOpen) {
-                    if (vm.homeLayout == "COMMAND") CommandNav(pager.currentPage, onApps = { goTo(PAGE_APPS) },
-                        onTools = { vm.slider = "tools" }, onHome = { goTo(PAGE_HOME) },
-                        onSearch = { wantSearch = true; goTo(PAGE_SEARCH) }, onMore = { showControl = true })
-                    else PageControls(pager.currentPage, goTo) { wantSearch = true; goTo(PAGE_SEARCH) }
+                    // The command bar belongs to the home page only; other pages keep the page dots.
+                    val onHome = pager.currentPage == PAGE_HOME
+                    when {
+                        vm.homeLayout == "COMMAND" && onHome -> CommandNav(pager.currentPage, onApps = { goTo(PAGE_APPS) },
+                            onTools = { vm.slider = "tools" }, onHome = { goTo(PAGE_HOME) },
+                            onSearch = { wantSearch = true; goTo(PAGE_SEARCH) }, onMore = { showControl = true })
+                        vm.homeLayout == "PIXEL" && onHome -> Unit
+                        else -> PageControls(pager.currentPage, goTo) { wantSearch = true; goTo(PAGE_SEARCH) }
+                    }
                     Dock(vm, onLong = { selected = it })
+                    if (vm.homeLayout == "PIXEL" && onHome) PixelSearchBar { wantSearch = true; goTo(PAGE_SEARCH) }
                 }
             }
             if (!vm.showCover && !showControl) {
@@ -310,15 +316,16 @@ private fun WallpaperLayer(vm: LauncherViewModel, page: Int) {
 private fun Dock(vm: LauncherViewModel, onLong: (AppEntry) -> Unit) {
     val dock = vm.dock()
     if (dock.isEmpty()) return
-    val shape = RoundedCornerShape(31.dp)
+    val shape = RoundedCornerShape(if (Sys.style == "IOS") 34.dp else 31.dp)
+    val bare = Sys.style == "PIXEL"
     Row(
         Modifier.padding(start = 15.dp, end = 15.dp, top = 1.dp, bottom = 7.dp).fillMaxWidth()
-            .shadow(8.dp, shape).clip(shape)
-            .background(Brush.verticalGradient(listOf(
-                Sys.Text.copy(alpha = if (Sys.theme.light) 0.07f else 0.20f),
-                Sys.Panel.copy(alpha = 0.85f),
-            )))
-            .border(1.dp, Sys.Text.copy(alpha = 0.22f), shape)
+            .then(if (bare) Modifier else Modifier.shadow(if (Sys.style == "IOS") 0.dp else 8.dp, shape).clip(shape)
+                .background(Brush.verticalGradient(listOf(
+                    Sys.Text.copy(alpha = if (Sys.theme.light) 0.07f else 0.20f),
+                    Sys.Panel.copy(alpha = if (Sys.style == "IOS") 0.55f else 0.85f),
+                )))
+                .border(1.dp, Sys.Text.copy(alpha = if (Sys.style == "IOS") 0.08f else 0.22f), shape))
             .padding(horizontal = 9.dp, vertical = 3.dp),
     ) {
         AppGrid(dock, onClick = { vm.launch(it) }, onLong = onLong, size = minOf(Sys.iconSize, 58), cols = dock.size,
@@ -352,7 +359,10 @@ private fun HomePage(
     val haptic = LocalHapticFeedback.current
     val startArranging = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); vm.arranging = true }
     val pullPx = with(LocalDensity.current) { 110.dp.toPx() }
-    val pull = remember(pullPx) { PullDownForNotifications(pullPx) { ScreenLock.openNotifications(ctx) } }
+    val pullAction = vm.pullDown
+    val pull = remember(pullPx, pullAction) {
+        PullDownForNotifications(pullPx) { if (pullAction == "SEARCH") onSearch() else ScreenLock.openNotifications(ctx) }
+    }
     Column(
         Modifier.fillMaxSize().nestedScroll(pull)
             .pointerInput(lockOnDoubleTap) {
@@ -367,7 +377,7 @@ private fun HomePage(
         val greeting = when (now.hour) { in 5..11 -> "Good morning"; in 12..17 -> "Good afternoon"; else -> "Good evening" }
         val command = vm.homeLayout == "COMMAND"
         if (command) CommandTop(vm, actions, now, onSettings = onControl, onSearch = onSearch, onAsk = onAsk, onHub = onHub)
-        else Row(Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 3.dp),
+        else if (!StyleTop(vm, actions, now)) Row(Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 3.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(now.format(DateTimeFormatter.ofPattern("EEEE, d MMMM")), color = Sys.Dim,
@@ -395,7 +405,7 @@ private fun HomePage(
             }
         }
 
-        vm.widgetOrder(WIDGETS.map { it.first }).filter { it !in hidden && !(command && (it == "clock" || it == "weather")) }.forEach { id ->
+        vm.widgetOrder(WIDGETS.map { it.first }).filter { it !in hidden && !(ownsClock(vm.homeLayout) && (it == "clock" || it == "weather")) }.forEach { id ->
             key(id) {
                 if (id == "apps") {
                     val quick = vm.homeApps(mode)

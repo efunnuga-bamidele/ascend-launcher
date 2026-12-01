@@ -193,6 +193,8 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         Sys.iconSize = prefs.iconSize
         Sys.iconGap = prefs.iconGap
         Sys.font = prefs.font
+        Sys.style = prefs.osStyle
+        Sys.labels = prefs.showLabels
         parseCustomTheme()
         if (prefs.themeId == "custom") Sys.theme = Themes.byId("custom")
         refreshApps()
@@ -650,6 +652,31 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
     var splitFirst by mutableStateOf<AppEntry?>(null)
 
     fun chooseLayout(v: String) { homeLayout = v; prefs.homeLayout = v }
+
+    // ── Phone styles (v11) ────────────────────────────────────────
+    var osStyle by mutableStateOf(prefs.osStyle)
+    var pullDown by mutableStateOf(prefs.pullDown)
+    var showLabels by mutableStateOf(prefs.showLabels)
+
+    fun pickPullDown(v: String) { pullDown = v; prefs.pullDown = v }
+    fun toggleLabels() { showLabels = !showLabels; prefs.showLabels = showLabels; Sys.labels = showLabels }
+
+    /** Applies a whole phone look in one go: colours, icons, font, layout and gestures. */
+    fun applyStyle(id: String, dark: Boolean = !Sys.theme.light) {
+        val s = com.dele.ascend.ui.OS_STYLES.firstOrNull { it.id == id } ?: return
+        osStyle = id; prefs.osStyle = id; Sys.style = id
+        if (followPhone) { followPhone = false; prefs.followPhone = false }
+        iconStyle = s.iconStyle; prefs.iconStyle = s.iconStyle
+        iconShape = s.shape; prefs.iconShape = s.shape
+        Sys.iconSize = s.iconSize; prefs.iconSize = s.iconSize
+        setFont(s.font)
+        pickTransition(s.transition)
+        pickWallpaperMode("THEME"); pickArt(-1)
+        chooseLayout(s.layout)
+        pickPullDown(s.pullDown)
+        setTheme(if (dark) s.dark else s.light)
+        systemMessage = "${s.name} style applied"
+    }
 
     fun toggleEdgePanel() {
         val ctx = getApplication<Application>()

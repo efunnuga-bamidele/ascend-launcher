@@ -281,4 +281,19 @@ class Prefs(context: Context) {
     var splitPairs: List<String>
         get() = lines("splitPairs")
         set(v) = putLines("splitPairs", v)
+
+    /** Phone style preset (ASCEND, IOS, ONEUI, PIXEL, MAGIC, HYPER). */
+    var osStyle: String
+        get() = str("osStyle", "ASCEND")
+        set(v) = put("osStyle", v)
+
+    /** What pulling down on the home screen does: NOTIFY (Android) or SEARCH (iPhone). */
+    var pullDown: String
+        get() = str("pullDown", "NOTIFY")
+        set(v) = put("pullDown", v)
+
+    /** Show names under app icons. */
+    var showLabels: Boolean
+        get() = sp.getBoolean("showLabels", true)
+        set(v) = sp.edit().putBoolean("showLabels", v).apply()
 }

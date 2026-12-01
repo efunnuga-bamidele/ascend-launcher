@@ -43,6 +43,7 @@ private fun one(hex: Long): Pair<Color, Color> {
     ) to Color(red = base.red * 0.72f, green = base.green * 0.72f, blue = base.blue * 0.72f)
 }
 
+private const val PHONE = "Phone styles"
 private const val GLASS = "ASCEND Glass"
 private const val PRO = "Professional"
 private const val CODE = "Code editors"
@@ -53,6 +54,37 @@ object Themes {
     const val DEFAULT_ID = "dusk"
 
     val all = listOf(
+        // ── Phone styles (iPhone, Galaxy, Pixel, Honor, Xiaomi inspired) ──
+        AscendTheme("ios_light", "iPhone Light", c(0xF2F2F7), c(0xFFFFFF), c(0x007AFF), c(0x5856D6), c(0x000000), c(0x8E8E93),
+            listOf(g(0x5AC8FA, 0x007AFF), g(0x4CD964, 0x28A745), g(0xFFB340, 0xFF9500), g(0xFF6B60, 0xFF3B30), g(0xC77DFF, 0xAF52DE)),
+            light = true, pro = true, group = PHONE, art = 4),
+        AscendTheme("ios_dark", "iPhone Dark", c(0x000000), c(0x1C1C1E), c(0x0A84FF), c(0x5E5CE6), c(0xFFFFFF), c(0x98989F),
+            listOf(g(0x64D2FF, 0x0A84FF), g(0x30D158, 0x1F9E43), g(0xFFB340, 0xFF9F0A), g(0xFF6961, 0xFF453A), g(0xDA8FFF, 0xBF5AF2)),
+            pro = true, group = PHONE, art = 7),
+        AscendTheme("oneui_dark", "Galaxy Dark", c(0x0B0E14), c(0x1B1F27), c(0x3E91FF), c(0x5FD1C1), c(0xF4F6FA), c(0x9AA1AD),
+            listOf(g(0x5AA9FF, 0x2F6FE0), g(0x6FD8C8, 0x2E9E8F), g(0xFFB24D, 0xE0801F), g(0xFF7A85, 0xD94452), g(0x9E8CFF, 0x6A55E0)),
+            pro = true, group = PHONE, art = 2),
+        AscendTheme("oneui_light", "Galaxy Light", c(0xF4F5F7), c(0xFFFFFF), c(0x0381FE), c(0x1FA79A), c(0x101318), c(0x6B7280),
+            listOf(g(0x4DA3FF, 0x0367D6), g(0x3CC8B4, 0x1A8C7E), g(0xFFAA3B, 0xE07B12), g(0xFF6B78, 0xD63A49), g(0x8E7BFF, 0x5B45DB)),
+            light = true, pro = true, group = PHONE, art = 4),
+        AscendTheme("pixel_dark", "Pixel Dark", c(0x111318), c(0x1E2128), c(0xA8C7FA), c(0xC2E7FF), c(0xE3E2E6), c(0x9AA0A6),
+            listOf(g(0xA8C7FA, 0x5F8FD9), g(0x9BD8B0, 0x4F9E6C), g(0xF6C177, 0xC98E3A), g(0xF2A7A0, 0xC5675F), g(0xC9B6F2, 0x8E73C9)),
+            pro = true, group = PHONE, art = 0),
+        AscendTheme("pixel_light", "Pixel Light", c(0xF8F9FF), c(0xFFFFFF), c(0x0B57D0), c(0x00639B), c(0x1B1B1F), c(0x5F6368),
+            listOf(g(0x4C8DF6, 0x0B57D0), g(0x34A853, 0x1E7E3C), g(0xFBBC04, 0xE09400), g(0xEA4335, 0xB3261E), g(0x9C6ADE, 0x6B3FB8)),
+            light = true, pro = true, group = PHONE, art = 3),
+        AscendTheme("magic_dark", "Honor Magic Dark", c(0x120F1F), c(0x221D35), c(0x8C7BFF), c(0xFF8FB8), c(0xF5F2FF), c(0xA49CB8),
+            listOf(g(0x9C8BFF, 0x5B49D9), g(0xFF9EC4, 0xD95C8C), g(0x7FD6FF, 0x3A8FD0), g(0xFFC37A, 0xD98A2E), g(0x7FE0B8, 0x34A37A)),
+            pro = true, group = PHONE, art = 6),
+        AscendTheme("magic_light", "Honor Magic Light", c(0xF5F3FA), c(0xFFFFFF), c(0x5B4BDB), c(0xE0567F), c(0x1A1726), c(0x6F6880),
+            listOf(g(0x8C7BFF, 0x5B4BDB), g(0xFF8FB8, 0xE0567F), g(0x5CC2F2, 0x2A86C9), g(0xFFB862, 0xE08626), g(0x5ED3A5, 0x2A9B70)),
+            light = true, pro = true, group = PHONE, art = 6),
+        AscendTheme("hyper_dark", "Xiaomi Hyper Dark", c(0x0A0C10), c(0x1A1D23), c(0xFF6900), c(0x3482FF), c(0xF2F3F5), c(0x8D939C),
+            listOf(g(0xFF8A3D, 0xE05A00), g(0x5C9BFF, 0x2766E0), g(0x4FD18B, 0x23995A), g(0xB98CFF, 0x7D52E0), g(0xFFC845, 0xE09A12)),
+            pro = true, group = PHONE, art = 1),
+        AscendTheme("hyper_light", "Xiaomi Hyper Light", c(0xF6F7F9), c(0xFFFFFF), c(0xFF6900), c(0x3482FF), c(0x111317), c(0x6B7280),
+            listOf(g(0xFF8A3D, 0xE05A00), g(0x5C9BFF, 0x2766E0), g(0x4FD18B, 0x23995A), g(0xB98CFF, 0x7D52E0), g(0xFFC845, 0xE09A12)),
+            light = true, pro = true, group = PHONE, art = 4),
         // ── ASCEND Glass (command-centre looks) ──
         AscendTheme("midnight_glass", "Midnight Glass", c(0x060B16), c(0x142037), c(0x4E9BFF), c(0x8FD3FF), c(0xF2F6FF), c(0x9AA9C2),
             listOf(g(0x5AA2FF, 0x2457B8), g(0x7FD3FF, 0x2C7FB8), g(0x8F7BFF, 0x4B3DB8), g(0x47D1A0, 0x1E8A64), g(0xF0B65A, 0xB87A1E)),
@@ -148,7 +180,7 @@ object Themes {
             listOf(g(0xF2A973, 0xA8531E), g(0x57E4D4, 0x157F78), g(0xC9CED6, 0x6F7885)), art = 2),
     )
 
-    val groups = listOf(GLASS, PRO, CODE, ANIME, SCIFI)
+    val groups = listOf(PHONE, GLASS, PRO, CODE, ANIME, SCIFI)
 
     /** "My wallpaper" theme, made from the colours of your own picture (set from settings). */
     var custom by mutableStateOf<AscendTheme?>(null)
@@ -193,6 +225,10 @@ object Sys {
     /** Space around each icon in dp, chosen in settings. */
     var iconGap by mutableIntStateOf(7)
     var font by mutableStateOf("THEME")
+    /** Show app names under icons. */
+    var labels by mutableStateOf(true)
+    /** The phone style preset in use: ASCEND, IOS, ONEUI, PIXEL, MAGIC or HYPER. */
+    var style by mutableStateOf("ASCEND")
 
     /** Small icons fit five to a row. */
     val columns: Int get() = if (iconSize <= 48) 5 else 4
