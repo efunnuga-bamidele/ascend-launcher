@@ -59,6 +59,7 @@ class MainActivity : ComponentActivity() {
         vm.refreshNews()
         vm.refreshNextAlarm()
         vm.onResumed()
+        vm.resumeEdgePanel()
         vm.reloadIconPacks()
         vm.isDefaultHome = isDefaultHome()
     }

@@ -43,6 +43,7 @@ private fun one(hex: Long): Pair<Color, Color> {
     ) to Color(red = base.red * 0.72f, green = base.green * 0.72f, blue = base.blue * 0.72f)
 }
 
+private const val GLASS = "ASCEND Glass"
 private const val PRO = "Professional"
 private const val CODE = "Code editors"
 private const val ANIME = "Anime style"
@@ -52,6 +53,16 @@ object Themes {
     const val DEFAULT_ID = "dusk"
 
     val all = listOf(
+        // ── ASCEND Glass (command-centre looks) ──
+        AscendTheme("midnight_glass", "Midnight Glass", c(0x060B16), c(0x142037), c(0x4E9BFF), c(0x8FD3FF), c(0xF2F6FF), c(0x9AA9C2),
+            listOf(g(0x5AA2FF, 0x2457B8), g(0x7FD3FF, 0x2C7FB8), g(0x8F7BFF, 0x4B3DB8), g(0x47D1A0, 0x1E8A64), g(0xF0B65A, 0xB87A1E)),
+            pro = true, group = GLASS, art = 8),
+        AscendTheme("pro_gold", "Pro Gold", c(0x0D0C0B), c(0x1F1D1B), c(0xD8A46A), c(0xF1D3A9), c(0xF7F2EA), c(0xA99F93),
+            listOf(g(0xE3B47C, 0x9C6A35), g(0xC9C1B6, 0x7D756B), g(0xB98A55, 0x6F4C25), g(0x8E9AA6, 0x4C5661), g(0xD8A46A, 0x8A5C2C)),
+            pro = true, group = GLASS, art = 1),
+        AscendTheme("arctic_glass", "Arctic Glass", c(0xEAF1FA), c(0xFFFFFF), c(0x1E6FE6), c(0x5AA9FF), c(0x0E1B33), c(0x5D6B83),
+            listOf(g(0x3C8BFF, 0x1A5BD0), g(0x5AC8FA, 0x2E8FD0), g(0x7C6BFF, 0x4B3DD0), g(0x34C38F, 0x1F8C63), g(0xFF9F43, 0xD0701A)),
+            light = true, pro = true, group = GLASS, art = 4),
         // ── Professional ──
         AscendTheme(DEFAULT_ID, "Dusk", c(0x17182E), c(0x292742), c(0xC4CFFF), c(0xE8A9CA), c(0xFCFAFF), c(0xCEC8DF),
             listOf(g(0x8F9AFA, 0x5853A9), g(0xECAAC9, 0xA14F80), g(0x72D5CF, 0x347C8F)), pro = true, group = PRO, art = 8),
@@ -137,7 +148,7 @@ object Themes {
             listOf(g(0xF2A973, 0xA8531E), g(0x57E4D4, 0x157F78), g(0xC9CED6, 0x6F7885)), art = 2),
     )
 
-    val groups = listOf(PRO, CODE, ANIME, SCIFI)
+    val groups = listOf(GLASS, PRO, CODE, ANIME, SCIFI)
 
     /** "My wallpaper" theme, made from the colours of your own picture (set from settings). */
     var custom by mutableStateOf<AscendTheme?>(null)

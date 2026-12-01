@@ -385,6 +385,18 @@ private fun ColumnScope.HomeTab(vm: LauncherViewModel, actions: HostActions, onE
         ActionLine("Mode: ${nice(vm.modeOverride)}  ›") { vm.cycleMode() }
         Text("Auto switches to Work mode on weekdays 7am–6pm.", color = Sys.Dim, fontSize = 12.sp)
     }
+    SystemPanel("Home layout") {
+        Choices(listOf("COMMAND" to "Command centre", "CLASSIC" to "Classic"), vm.homeLayout) { vm.chooseLayout(it) }
+        Text("Command centre: clock, weather, status tiles, hubs and a bottom bar. Classic: greeting and widgets.",
+            color = Sys.Dim, fontSize = 12.sp)
+    }
+    SystemPanel("Side sliders & edge panel") {
+        Text("Swipe in from the right edge of the home screen for tools, split screen and favourites; from the left edge for controls.",
+            color = Sys.Text, fontSize = 13.sp)
+        Toggle("Edge panel over other apps", "A slim handle on the right edge of every app", vm.edgePanel) { vm.toggleEdgePanel() }
+        Text("Split screen and screenshots use the “ASCEND screen lock” Accessibility switch (Settings › Lock).",
+            color = Sys.Dim, fontSize = 12.sp)
+    }
     SystemPanel("Navigation") {
         Label("Default travel mode")
         Choices(listOf("driving" to "🚗 Drive", "walking" to "🚶 Walk", "transit" to "🚆 Transit", "bicycling" to "🚲 Cycle"),

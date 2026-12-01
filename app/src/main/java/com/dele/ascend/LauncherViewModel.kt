@@ -632,6 +632,67 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
 
 
 
+    // ── Command centre (v10) ─────────────────────────────────────
+
+    var homeLayout by mutableStateOf(prefs.homeLayout)
+        private set
+    var edgePanel by mutableStateOf(prefs.edgePanel)
+        private set
+    var savingsTarget by mutableStateOf(prefs.savingsTarget)
+        private set
+    var savingsNow by mutableStateOf(prefs.savingsNow)
+        private set
+    var splitPairs by mutableStateOf(prefs.splitPairs)
+        private set
+    /** Which side slider is open: "" none, "tools" (right edge) or "controls" (left edge). */
+    var slider by mutableStateOf("")
+    /** First app chosen for split screen from the app menu (opens the picker for the second). */
+    var splitFirst by mutableStateOf<AppEntry?>(null)
+
+    fun chooseLayout(v: String) { homeLayout = v; prefs.homeLayout = v }
+
+    fun toggleEdgePanel() {
+        val ctx = getApplication<Application>()
+        if (!edgePanel && !EdgePanelService.allowed(ctx)) {
+            systemMessage = "Allow “Display over other apps” for ASCEND, then switch this on again."
+            EdgePanelService.askPermission(ctx)
+            return
+        }
+        edgePanel = !edgePanel; prefs.edgePanel = edgePanel
+        if (edgePanel) EdgePanelService.start(ctx) else EdgePanelService.stop(ctx)
+    }
+
+    /** Starts the edge panel again after the launcher restarts (if you switched it on). */
+    fun resumeEdgePanel() {
+        val ctx = getApplication<Application>()
+        if (edgePanel && EdgePanelService.allowed(ctx)) EdgePanelService.start(ctx)
+    }
+
+    fun setSavings(target: Float, now: Float) {
+        savingsTarget = target.coerceAtLeast(0f); savingsNow = now.coerceAtLeast(0f)
+        prefs.savingsTarget = savingsTarget; prefs.savingsNow = savingsNow
+    }
+
+    fun addSplitPair(a: AppEntry, b: AppEntry) {
+        splitPairs = (listOf("${a.key}|${b.key}") + splitPairs).distinct().take(6)
+        prefs.splitPairs = splitPairs
+    }
+
+    fun removeSplitPair(pair: String) { splitPairs = splitPairs - pair; prefs.splitPairs = splitPairs }
+
+    fun appByKey(key: String) = apps.firstOrNull { it.key == key }
+
+    /** Opens two apps side by side. */
+    fun split(a: AppEntry, b: AppEntry) {
+        val ctx = getApplication<Application>()
+        val ia = Splitter.launchIntentFor(ctx, a.key) ?: return
+        val ib = Splitter.launchIntentFor(ctx, b.key) ?: return
+        prefs.bumpUsage(a.key); prefs.bumpUsage(b.key)
+        if (!Splitter.pair(ctx, ia, ib)) {
+            systemMessage = "Tip: switch on “ASCEND screen lock” in Accessibility so ASCEND can split the screen for you."
+        }
+    }
+
     // ── Quick controls, shift log, note ──────────────────────────
 
     fun toggleTorch() {

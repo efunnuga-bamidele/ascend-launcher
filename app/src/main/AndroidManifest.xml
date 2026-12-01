@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- For the in-app "update available" check against GitHub Releases -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -18,6 +19,12 @@
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
     <!-- Swipe down on the home screen to open notifications -->
     <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
+    <!-- Floating edge panel over other apps (only after you allow it) -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- Brightness slider in the controls panel (only after you allow it) -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <!-- Offline warning -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
@@ -67,6 +74,25 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Engineering tools in their own window (split screen / floating) -->
+        <activity
+            android:name=".ToolActivity"
+            android:exported="false"
+            android:label="ASCEND Tools"
+            android:resizeableActivity="true"
+            android:taskAffinity="com.dele.ascend.tools"
+            android:theme="@style/Theme.Ascend.Tool"
+            android:windowSoftInputMode="adjustResize" />
+
+        <service
+            android:name=".EdgePanelService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Edge panel: a small handle over other apps that opens tools and favourite apps" />
+        </service>
 
         <!-- Double-tap to lock that keeps fingerprint unlock (you switch it on in Accessibility) -->
         <service

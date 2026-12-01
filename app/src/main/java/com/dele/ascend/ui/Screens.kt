@@ -129,6 +129,8 @@ fun AscendApp(vm: LauncherViewModel, actions: HostActions) {
     var renaming by remember { mutableStateOf<String?>(null) }
     var ask by remember { mutableStateOf("") } // which text dialog is open: name, task, place, whereto, folder
     var wantSearch by remember { mutableStateOf(false) }
+    var hub by remember { mutableStateOf("") }
+    var splitPick by remember { mutableStateOf(false) }
     val goTo: (Int) -> Unit = { p -> scope.launch { pager.animateScrollToPage(p) } }
 
     // Pressing Home always brings you back to the first page with everything closed.
@@ -136,12 +138,14 @@ fun AscendApp(vm: LauncherViewModel, actions: HostActions) {
         query = ""; selected = null; folder = null; pickFor = null; showControl = false; managePlaces = false; ask = ""; renaming = null
         wantSearch = false
         vm.arranging = false
+        hub = ""; splitPick = false; vm.slider = ""
         if (vm.homeSignal > 0) vm.slide++
         pager.animateScrollToPage(PAGE_HOME)
     }
     // Back never exits the launcher; it returns to the first page.
     BackHandler(enabled = !vm.showCover && !showControl) {
-        if (vm.arranging) vm.arranging = false else if (pager.currentPage != PAGE_HOME) goTo(PAGE_HOME)
+        if (vm.slider.isNotEmpty()) vm.slider = ""
+        else if (vm.arranging) vm.arranging = false else if (pager.currentPage != PAGE_HOME) goTo(PAGE_HOME)
     }
 
     // Dark status-bar icons on light themes, light icons otherwise.
@@ -178,7 +182,8 @@ fun AscendApp(vm: LauncherViewModel, actions: HostActions) {
                     Box(Modifier.fillMaxSize().pageTransition(pager, page, vm.transition)) {
                         when (page) {
                             PAGE_HOME -> HomePage(vm, actions, onLong = { selected = it }, onControl = { showControl = true },
-                                onAsk = { ask = it }, onManagePlaces = { managePlaces = true }, onSystem = { goTo(PAGE_SYSTEM) })
+                                onAsk = { ask = it }, onManagePlaces = { managePlaces = true }, onSystem = { goTo(PAGE_SYSTEM) },
+                                onHub = { hub = it }, onSearch = { wantSearch = true; goTo(PAGE_SEARCH) })
                             PAGE_WORKSHOP -> WorkshopPage(vm, onLong = { selected = it })
                             PAGE_APPS -> FoldersPage(vm, onLong = { selected = it }, onFolder = { folder = it }, onNewFolder = { ask = "folder" })
                             PAGE_SYSTEM -> SystemPage(vm, onControl = { showControl = true }, onEditName = { ask = "name" })
@@ -188,9 +193,16 @@ fun AscendApp(vm: LauncherViewModel, actions: HostActions) {
                     }
                 }
                 if (!keyboardOpen) {
-                    PageControls(pager.currentPage, goTo) { wantSearch = true; goTo(PAGE_SEARCH) }
+                    if (vm.homeLayout == "COMMAND") CommandNav(pager.currentPage, onApps = { goTo(PAGE_APPS) },
+                        onTools = { vm.slider = "tools" }, onHome = { goTo(PAGE_HOME) },
+                        onSearch = { wantSearch = true; goTo(PAGE_SEARCH) }, onMore = { showControl = true })
+                    else PageControls(pager.currentPage, goTo) { wantSearch = true; goTo(PAGE_SEARCH) }
                     Dock(vm, onLong = { selected = it })
                 }
+            }
+            if (!vm.showCover && !showControl) {
+                EdgeSwipeZones(vm)
+                SideSliders(vm, onSplitPicker = { splitPick = true }, onSettings = { showControl = true })
             }
             if (showControl) SettingsScreen(vm, actions, onEditName = { ask = "name" }, onClose = { showControl = false })
             SystemToast(vm)
@@ -210,8 +222,19 @@ fun AscendApp(vm: LauncherViewModel, actions: HostActions) {
         }) { renaming = null }
     }
     if (managePlaces) PlacesDialog(vm) { managePlaces = false }
+    if (hub.isNotEmpty()) HubSheet(hub, vm, onAsk = { ask = it }, onSettings = { showControl = true }, onProgress = { goTo(PAGE_SYSTEM) },
+        onSplitPicker = { splitPick = true }, onDismiss = { hub = "" })
+    if (splitPick || vm.splitFirst != null) SplitPickerDialog(vm, vm.splitFirst) { splitPick = false; vm.splitFirst = null }
     when (ask) {
         "name" -> InputDialog("Player name", listOf("Name"), listOf(vm.playerName), { vm.rename(it[0]); ask = "" }) { ask = "" }
+        "savings" -> InputDialog("Savings goal", listOf("Target (£)", "Saved so far (£)"),
+            listOf(if (vm.savingsTarget > 0) vm.savingsTarget.toInt().toString() else "", if (vm.savingsNow > 0) vm.savingsNow.toInt().toString() else ""),
+            onDone = {
+                val t = it[0].replace(",", "").replace("£", "").trim().toFloatOrNull()
+                val n = it[1].replace(",", "").replace("£", "").trim().toFloatOrNull() ?: 0f
+                if (t != null) vm.setSavings(t, n) else vm.systemMessage = "Please type a number, e.g. 5000"
+                ask = ""
+            }) { ask = "" }
         "note" -> InputDialog("Quick note", listOf("Note"), listOf(vm.note), onDone = { vm.saveNote(it[0]); ask = "" }) { ask = "" }
         "task" -> InputDialog("New task", listOf("What needs doing?"), onDone = { vm.addTask(it[0]); ask = "" }) { ask = "" }
         "place" -> InputDialog("Save a place", listOf("Name (e.g. Depot)", "Address or postcode"),
@@ -315,6 +338,8 @@ private fun HomePage(
     onAsk: (String) -> Unit,
     onManagePlaces: () -> Unit,
     onSystem: () -> Unit,
+    onHub: (String) -> Unit,
+    onSearch: () -> Unit,
 ) {
     val ctx = LocalContext.current
     // Only changes once a minute, so the page is not redrawn every second.
@@ -340,7 +365,9 @@ private fun HomePage(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         val greeting = when (now.hour) { in 5..11 -> "Good morning"; in 12..17 -> "Good afternoon"; else -> "Good evening" }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 3.dp),
+        val command = vm.homeLayout == "COMMAND"
+        if (command) CommandTop(vm, actions, now, onSettings = onControl, onSearch = onSearch, onAsk = onAsk, onHub = onHub)
+        else Row(Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 3.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(now.format(DateTimeFormatter.ofPattern("EEEE, d MMMM")), color = Sys.Dim,
@@ -368,7 +395,7 @@ private fun HomePage(
             }
         }
 
-        vm.widgetOrder(WIDGETS.map { it.first }).filter { it !in hidden }.forEach { id ->
+        vm.widgetOrder(WIDGETS.map { it.first }).filter { it !in hidden && !(command && (it == "clock" || it == "weather")) }.forEach { id ->
             key(id) {
                 if (id == "apps") {
                     val quick = vm.homeApps(mode)

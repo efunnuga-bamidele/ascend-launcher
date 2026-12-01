@@ -139,6 +139,7 @@ fun AppActionsDialog(app: AppEntry, vm: LauncherViewModel, onDismiss: () -> Unit
                 val mode = vm.currentMode(java.time.LocalDateTime.now())
                 ActionLine(if (vm.isOnHome(mode, app)) "Remove from home screen" else "Add to home screen") { vm.toggleHome(mode, app); onDismiss() }
                 ActionLine(if (vm.inDock(app)) "Remove from dock" else "Add to dock") { vm.toggleDock(app); onDismiss() }
+                ActionLine("⧉ Split screen with…") { vm.splitFirst = app; onDismiss() }
                 Mode.entries.forEach { m ->
                     val pinned = vm.isPinned(m, app)
                     val name = m.name.lowercase()

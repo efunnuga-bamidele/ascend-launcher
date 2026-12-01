@@ -4,6 +4,14 @@ A home-screen launcher for the Poco X7 (HyperOS / Android 14+), in a sci‑fi "S
 Once set as the default Home app it takes over the home screen, starts automatically after every
 reboot, and the Home button or gesture always returns to it.
 
+## New in v10 — Command Centre
+- New **Command centre** home layout (Settings › Home): ASCEND header, big clock, glass weather card, status tiles (battery, second city, work shift, focus), search with voice, six hubs (AI Workspace, Engineering, Field Operations, Cognitive Focus, Finance, Command Centre), Today + world clock, savings goal and week calendar, bottom bar.
+- **ASCEND Glass** themes: Midnight Glass, Pro Gold and Arctic Glass.
+- **Side sliders**: swipe in from the right edge for tools, split screen and favourites; from the left for controls (internet, Bluetooth, brightness, volume, torch, screenshot, lock and more).
+- **Split screen**: app menu › "Split screen with…", saved pairs, or an app beside an engineering tool.
+- **Edge panel over other apps**: a slim handle on the right edge of every app with dock apps and tools, opening full, split or floating.
+- **Engineering tools** (built in, also in their own window): steam tables (IAPWS-IF97), boiler output & fuel, steam pipe sizing, flash steam, TDS blowdown, unit converter, electrical, pumps & water heat.
+
 ## New in v9 — Dusk
 - New default **Dusk** theme with "Silk" artwork, original app icons in a squircle shape and calmer, rounder cards.
 - Named page dots, a cleaner search pill and dock, a Settings button on the home screen, folders with a 3 x 3 preview.

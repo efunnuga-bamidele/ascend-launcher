@@ -21,6 +21,17 @@ class Prefs(context: Context) {
                 .putBoolean("duskApplied", true)
                 .apply()
         }
+        // v10 Command Centre: switch to the new home layout and Midnight Glass look once.
+        if (!sp.getBoolean("commandApplied", false)) {
+            sp.edit()
+                .putString("homeLayout", "COMMAND")
+                .putString("theme", "midnight_glass")
+                .putString("wallMode", "THEME")
+                .putInt("art", -1)
+                .putBoolean("followPhone", false)
+                .putBoolean("commandApplied", true)
+                .apply()
+        }
     }
 
     private fun str(key: String, def: String) = sp.getString(key, def) ?: def
@@ -247,4 +258,27 @@ class Prefs(context: Context) {
     var note: String
         get() = str("note", "")
         set(v) = put("note", v)
+
+    /** COMMAND (command-centre home) or CLASSIC (greeting + widgets). */
+    var homeLayout: String
+        get() = str("homeLayout", "COMMAND")
+        set(v) = put("homeLayout", v)
+
+    /** The floating edge panel over other apps. */
+    var edgePanel: Boolean
+        get() = sp.getBoolean("edgePanel", false)
+        set(v) = sp.edit().putBoolean("edgePanel", v).apply()
+
+    /** Savings goal (pounds): target and saved so far. */
+    var savingsTarget: Float
+        get() = sp.getFloat("savingsTarget", 0f)
+        set(v) = sp.edit().putFloat("savingsTarget", v).apply()
+    var savingsNow: Float
+        get() = sp.getFloat("savingsNow", 0f)
+        set(v) = sp.edit().putFloat("savingsNow", v).apply()
+
+    /** Saved split-screen pairs: "keyA|keyB". */
+    var splitPairs: List<String>
+        get() = lines("splitPairs")
+        set(v) = putLines("splitPairs", v)
 }
