@@ -1,5 +1,7 @@
 package com.dele.ascend.ui
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -68,7 +70,9 @@ private fun nice(s: String) = s.lowercase().replace('_', ' ').replaceFirstChar {
 fun SettingsScreen(vm: LauncherViewModel, actions: HostActions, onEditName: () -> Unit, onClose: () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(0) }
     BackHandler { onClose() }
-    Box(Modifier.fillMaxSize().background(Sys.Bg.copy(alpha = 0.97f))) {
+    // Solid and touch-proof: taps in empty space must never reach the home screen underneath.
+    Box(Modifier.fillMaxSize().background(Sys.Bg)
+        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}) {
         Backdrop()
         Column(Modifier.fillMaxSize().systemBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
